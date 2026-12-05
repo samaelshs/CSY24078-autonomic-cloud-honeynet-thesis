@@ -2,3 +2,87 @@ variable "subscription_id" {
   description = "Azure subscription hosting the honeynet"
   type        = string
 }
+
+variable "location" {
+  description = "Azure region for all resources. Restricted by subscription policy to the regions listed in the validation."
+  type        = string
+  default     = "germanywestcentral"
+
+  validation {
+    condition = contains([
+      "germanywestcentral",
+      "belgiumcentral",
+      "francecentral",
+      "polandcentral",
+      "switzerlandnorth",
+    ], var.location)
+    error_message = "location must be one of the regions allowed by subscription policy: germanywestcentral, belgiumcentral, francecentral, polandcentral, switzerlandnorth."
+  }
+}
+
+variable "environment" {
+  description = "Short environment name used in resource names and tags (e.g. dev, eval)."
+  type        = string
+  default     = "dev"
+
+  validation {
+    condition     = can(regex("^[a-z0-9]{2,8}$", var.environment))
+    error_message = "environment must be 2-8 lowercase letters or digits."
+  }
+}
+
+variable "vnet_address_space" {
+  description = "Address space of the honeynet VNet. Subnets are carved out of it as /24s (see locals.tf)."
+  type        = string
+  default     = "10.0.0.0/16"
+
+  validation {
+    condition     = can(cidrhost(var.vnet_address_space, 0)) && tonumber(split("/", var.vnet_address_space)[1]) <= 16
+    error_message = "vnet_address_space must be a valid IPv4 CIDR of /16 or larger."
+  }
+}
+
+variable "exposure_mode" {
+  description = "Who may reach the decoys and the prod web port. \"restricted\" (default): only attacker_source_cidrs (and legit_client_cidrs for prod). \"internet\": anyone; also requires internet_exposure_approved = true (D16)."
+  type        = string
+  default     = "restricted"
+
+  validation {
+    condition     = contains(["restricted", "internet"], var.exposure_mode)
+    error_message = "exposure_mode must be \"restricted\" or \"internet\"."
+  }
+}
+
+variable "internet_exposure_approved" {
+  description = "Must be set to true, deliberately, before exposure_mode = \"internet\" can be applied (ethics approval, D16)."
+  type        = bool
+  default     = false
+}
+
+variable "attacker_source_cidrs" {
+  description = "Public IPv4 CIDRs of the controlled attacker VM(s). In restricted mode only these reach the decoy services and the prod web port."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.attacker_source_cidrs : can(cidrnetmask(c)) && c != "0.0.0.0/0"])
+    error_message = "attacker_source_cidrs must be IPv4 CIDRs (e.g. 203.0.113.10/32) and must not be 0.0.0.0/0; use exposure_mode = \"internet\" for that."
+  }
+}
+
+variable "legit_client_cidrs" {
+  description = "Public IPv4 CIDRs of legitimate clients allowed to the prod web port (used to show the quarantine does not block real users)."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.legit_client_cidrs : can(cidrnetmask(c)) && c != "0.0.0.0/0"])
+    error_message = "legit_client_cidrs must be IPv4 CIDRs and must not be 0.0.0.0/0."
+  }
+}
+
+variable "decoy_service_ports" {
+  description = "TCP ports the decoys expose (small-dmz profile: SSH, HTTP, MySQL)."
+  type        = list(string)
+  default     = ["22", "80", "3306"]
+}
