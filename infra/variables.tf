@@ -86,3 +86,43 @@ variable "decoy_service_ports" {
   type        = list(string)
   default     = ["22", "80", "3306"]
 }
+
+variable "decoy_profile" {
+  description = "Decoy set to deploy (see locals.tf). \"minimal\": one SSH decoy, for cheap development runs. \"small-dmz\": SSH, web and database decoys (D15), for evaluation runs."
+  type        = string
+  default     = "minimal"
+
+  validation {
+    condition     = contains(["minimal", "small-dmz"], var.decoy_profile)
+    error_message = "decoy_profile must be \"minimal\" or \"small-dmz\"."
+  }
+}
+
+variable "vm_size" {
+  description = "Size for all VMs. Check availability first: az vm list-skus -l <region> --size <size> -o table."
+  type        = string
+  default     = "Standard_B2ats_v2"
+}
+
+variable "admin_username" {
+  description = "Local admin user on all VMs."
+  type        = string
+  default     = "azureadmin"
+}
+
+variable "admin_ssh_public_key" {
+  description = "SSH public key (contents, not a path) for the admin user. Used for the prod VM through Bastion Developer."
+  type        = string
+}
+
+variable "enable_bastion" {
+  description = "Deploy Bastion Developer (free) for portal SSH to the prod VM (D10)."
+  type        = bool
+  default     = true
+}
+
+variable "cowrie_ref" {
+  description = "Git ref of Cowrie to install on SSH decoys. Empty = default branch; pin to a commit once a build works."
+  type        = string
+  default     = ""
+}

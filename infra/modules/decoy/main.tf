@@ -1,0 +1,119 @@
+# One decoy VM: public IP (inbound for the attacker, outbound for package installs, D16),
+# NIC in the decoy ASG, Ubuntu 24.04 with the honeypot installed by cloud-init.
+# No managed identity yet: the role-less identity for AMA arrives with telemetry (stage 3, D06).
+
+locals {
+  opencanary_config = {
+    "device.node_id"     = var.hostname
+    "ip.ignorelist"      = []
+    "logtype.ignorelist" = []
+    "logger" = {
+      class = "PyLogger"
+      kwargs = {
+        formatters = { plain = { format = "%(message)s" } }
+        handlers = {
+          file = {
+            class    = "logging.FileHandler"
+            filename = "/var/log/opencanary/opencanary.json"
+          }
+        }
+      }
+    }
+
+    "http.enabled"  = var.role == "web"
+    "http.port"     = 80
+    "http.banner"   = "Apache/2.4.58 (Ubuntu)"
+    "http.skin"     = "nasLogin"
+    "mysql.enabled" = var.role == "db"
+    "mysql.port"    = 3306
+    "mysql.banner"  = "5.7.44-log"
+
+    # Everything else off.
+    "ftp.enabled"       = false
+    "git.enabled"       = false
+    "httpproxy.enabled" = false
+    "https.enabled"     = false
+    "llmnr.enabled"     = false
+    "mssql.enabled"     = false
+    "ntp.enabled"       = false
+    "portscan.enabled"  = false
+    "rdp.enabled"       = false
+    "redis.enabled"     = false
+    "sip.enabled"       = false
+    "smb.enabled"       = false
+    "snmp.enabled"      = false
+    "ssh.enabled"       = false
+    "tcpbanner.enabled" = false
+    "telnet.enabled"    = false
+    "tftp.enabled"      = false
+    "vnc.enabled"       = false
+  }
+
+  cloud_init = var.role == "ssh" ? templatefile("${path.module}/cloud-init/cowrie.yaml.tftpl", {
+    hostname   = var.hostname
+    cowrie_ref = var.cowrie_ref
+    }) : templatefile("${path.module}/cloud-init/opencanary.yaml.tftpl", {
+    config_b64 = base64encode(jsonencode(local.opencanary_config))
+  })
+}
+
+resource "azurerm_public_ip" "this" {
+  name                = "pip-decoy-${var.name}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  allocation_method   = "Static"
+  sku                 = "Standard"
+  tags                = var.tags
+}
+
+resource "azurerm_network_interface" "this" {
+  name                = "nic-decoy-${var.name}"
+  location            = var.location
+  resource_group_name = var.resource_group_name
+  tags                = var.tags
+
+  ip_configuration {
+    name                          = "ipconfig1"
+    subnet_id                     = var.subnet_id
+    private_ip_address_allocation = "Dynamic"
+    public_ip_address_id          = azurerm_public_ip.this.id
+  }
+}
+
+resource "azurerm_network_interface_application_security_group_association" "this" {
+  network_interface_id          = azurerm_network_interface.this.id
+  application_security_group_id = var.application_security_group_id
+}
+
+resource "azurerm_linux_virtual_machine" "this" {
+  name                            = "vm-decoy-${var.name}"
+  computer_name                   = var.hostname
+  location                        = var.location
+  resource_group_name             = var.resource_group_name
+  size                            = var.vm_size
+  admin_username                  = var.admin_username
+  disable_password_authentication = true
+  network_interface_ids           = [azurerm_network_interface.this.id]
+  custom_data                     = base64encode(local.cloud_init)
+  tags                            = merge(var.tags, { role = "decoy-${var.role}" })
+
+  admin_ssh_key {
+    username   = var.admin_username
+    public_key = var.admin_ssh_public_key
+  }
+
+  os_disk {
+    caching              = "ReadWrite"
+    storage_account_type = "Standard_LRS"
+  }
+
+  source_image_reference {
+    publisher = "Canonical"
+    offer     = "ubuntu-24_04-lts"
+    sku       = "server"
+    version   = "latest"
+  }
+
+  # Managed boot diagnostics: enables the serial console if cloud-init fails.
+  boot_diagnostics {}
+}

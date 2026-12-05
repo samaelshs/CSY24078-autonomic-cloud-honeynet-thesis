@@ -1,0 +1,21 @@
+#cloud-config
+# Production web VM: nginx serving a static internal page.
+package_update: true
+packages:
+  - nginx
+
+write_files:
+  - path: /var/www/html/index.html
+    permissions: "0644"
+    content: |
+      <!doctype html>
+      <html lang="en">
+      <head><meta charset="utf-8"><title>Internal Portal</title></head>
+      <body>
+        <h1>Internal Portal</h1>
+        <p>Service status: OK</p>
+      </body>
+      </html>
+
+runcmd:
+  - systemctl enable --now nginx
