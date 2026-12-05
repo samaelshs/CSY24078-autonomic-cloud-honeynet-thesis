@@ -1,0 +1,35 @@
+output "resource_group_name" {
+  description = "Name of the honeynet resource group."
+  value       = azurerm_resource_group.honeynet.name
+}
+
+output "vnet_id" {
+  description = "Resource ID of the honeynet VNet."
+  value       = azurerm_virtual_network.honeynet.id
+}
+
+output "subnet_ids" {
+  description = "Resource IDs of the honeynet subnets, keyed by role."
+  value = {
+    decoys = azurerm_subnet.decoys.id
+    prod   = azurerm_subnet.prod.id
+  }
+}
+
+output "subnet_prefixes" {
+  description = "Address prefixes of the honeynet subnets, keyed by role."
+  value       = local.subnet_prefixes
+}
+
+output "quarantine_rule_ids" {
+  description = "Resource IDs of the quarantine deny rules, keyed by subnet role. The containment playbook updates their source lists."
+  value       = { for k, r in azurerm_network_security_rule.quarantine : k => r.id }
+}
+
+output "application_security_group_ids" {
+  description = "Resource IDs of the ASGs, keyed by role. Decoy and prod NICs join these in the host step."
+  value = {
+    decoys = azurerm_application_security_group.decoys.id
+    prod   = azurerm_application_security_group.prod.id
+  }
+}

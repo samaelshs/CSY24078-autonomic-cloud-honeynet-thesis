@@ -1,1 +1,10 @@
 subscription_id = "00000000-0000-0000-0000-000000000000"
+
+# Optional overrides (defaults shown in variables.tf)
+# location    = "germanywestcentral"
+# environment = "dev"
+
+# Exposure (restricted by default). Use your attacker VM's public IP and, for prod,
+# a legitimate client's public IP, each as a /32.
+# attacker_source_cidrs = ["203.0.113.10/32"]
+# legit_client_cidrs    = ["198.51.100.20/32"]
