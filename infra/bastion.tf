@@ -10,4 +10,12 @@ resource "azurerm_bastion_host" "dev" {
   sku                 = "Developer"
   virtual_network_id  = azurerm_virtual_network.honeynet.id
   tags                = local.tags
+
+  lifecycle {
+    precondition {
+      # Developer SKU regions among the allowed ones (checked 2026-11-09, D10).
+      condition     = contains(["germanywestcentral", "francecentral", "switzerlandnorth"], var.location)
+      error_message = "Bastion Developer is not offered in ${var.location}. Set enable_bastion = false and manage VMs with az vm run-command."
+    }
+  }
 }

@@ -22,8 +22,8 @@ run "default_address_plan" {
   }
 
   assert {
-    condition     = azurerm_resource_group.honeynet.location == "germanywestcentral"
-    error_message = "Default region should be germanywestcentral."
+    condition     = azurerm_resource_group.honeynet.location == "polandcentral"
+    error_message = "Default region should be polandcentral (D18)."
   }
 }
 

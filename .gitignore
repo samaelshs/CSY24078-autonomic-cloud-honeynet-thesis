@@ -1,16 +1,21 @@
-# Terraform local state and runtime locks
+# Terraform
 **/.terraform/
 *.tfstate
 *.tfstate.*
+.terraform.tfstate.lock.info
+*.tfplan
+tfplan
 *.tfvars
+*.tfvars.json
 !*.tfvars.example
 crash.log
-*/.claude/skills/
+crash.*.log
 
 # Python virtual environment & bytecode
 __pycache__/
 *.py[cod]
 daemon/venv/
+.venv/
 .env
 
 # OS/Editor metadata

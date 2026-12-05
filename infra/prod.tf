@@ -60,4 +60,11 @@ resource "azurerm_linux_virtual_machine" "prod" {
   }
 
   boot_diagnostics {}
+
+  lifecycle {
+    precondition {
+      condition     = local.vm_count <= var.max_vms_per_region
+      error_message = "This plan needs ${local.vm_count} VMs and public IPs in ${var.location}, above max_vms_per_region (${var.max_vms_per_region}). Use a smaller decoy_profile or raise the quota (D18)."
+    }
+  }
 }

@@ -1,5 +1,8 @@
 subscription_id = "00000000-0000-0000-0000-000000000000"
 
+# Public key (the .pub file's contents) for the VM admin user.
+admin_ssh_public_key = "ssh-rsa AAAA... honeynet-lab"
+
 # Optional overrides (defaults shown in variables.tf)
 # location    = "germanywestcentral"
 # environment = "dev"

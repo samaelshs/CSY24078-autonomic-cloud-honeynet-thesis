@@ -16,20 +16,23 @@ locals {
 
   internet_mode = var.exposure_mode == "internet"
 
-  # Decoy profiles (D15). Keys become Azure names (vm-decoy-<key>); hostnames are what an
-  # attacker sees, so they look like ordinary servers.
+  # Decoy profiles (D15, D18). Keys become Azure names (vm-decoy-<key>); hostnames are what an
+  # attacker sees, so they look like ordinary servers. small-dmz uses 2 decoy hosts so that,
+  # with the prod VM, the region stays within the student quota (3 VMs / 3 public IPs).
   decoy_profiles = {
     "minimal" = {
       "ssh-01" = { role = "ssh", hostname = "srv-jump01" }
     }
     "small-dmz" = {
       "ssh-01" = { role = "ssh", hostname = "srv-jump01" }
-      "web-01" = { role = "web", hostname = "srv-web02" }
-      "db-01"  = { role = "db", hostname = "srv-db01" }
+      "svc-01" = { role = "web-db", hostname = "srv-app01" }
     }
   }
 
   decoys = local.decoy_profiles[var.decoy_profile]
+
+  # Every VM here (decoys + prod) has one Standard public IP, so both counts are equal.
+  vm_count = length(local.decoys) + 1
 
   tags = {
     project     = "autonomic-cloud-honeynet"
