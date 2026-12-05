@@ -33,3 +33,20 @@ output "application_security_group_ids" {
     prod   = azurerm_application_security_group.prod.id
   }
 }
+
+output "decoys" {
+  description = "Deployed decoys: Azure VM name, role, public and private IP."
+  value = {
+    for k, d in module.decoy : k => {
+      vm_name    = d.vm_name
+      role       = d.role
+      public_ip  = d.public_ip
+      private_ip = d.private_ip
+    }
+  }
+}
+
+output "prod_public_ip" {
+  description = "Public IP of the prod web VM (http://<ip>/)."
+  value       = azurerm_public_ip.prod.ip_address
+}

@@ -5,6 +5,7 @@
 *.tfvars
 !*.tfvars.example
 crash.log
+*/.claude/skills/
 
 # Python virtual environment & bytecode
 __pycache__/

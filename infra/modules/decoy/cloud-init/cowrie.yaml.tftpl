@@ -1,0 +1,66 @@
+#cloud-config
+# SSH decoy: Cowrie (medium interaction, emulated shell) listening on TCP 22.
+# The real sshd is disabled; manage this VM with `az vm run-command`.
+package_update: true
+packages:
+  - git
+  - python3-venv
+  - python3-dev
+  - build-essential
+  - libssl-dev
+  - libffi-dev
+
+users:
+  - default
+  - name: cowrie
+    system: true
+    shell: /usr/sbin/nologin
+    homedir: /home/cowrie
+
+write_files:
+  - path: /opt/cowrie-setup/cowrie.cfg
+    permissions: "0644"
+    content: |
+      [honeypot]
+      hostname = ${hostname}
+
+      [ssh]
+      listen_endpoints = tcp:22:interface=0.0.0.0
+
+  - path: /etc/systemd/system/cowrie.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Cowrie SSH honeypot
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      User=cowrie
+      Group=cowrie
+      WorkingDirectory=/opt/cowrie
+      Environment=PYTHONPATH=/opt/cowrie/src
+      ExecStart=/opt/cowrie/cowrie-env/bin/twistd --umask 0022 --nodaemon --pidfile= -l - cowrie
+      # Bind port 22 without running as root.
+      AmbientCapabilities=CAP_NET_BIND_SERVICE
+      Restart=on-failure
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  # Free port 22 for Cowrie (Ubuntu 24.04 uses socket activation for sshd).
+  - systemctl disable --now ssh.socket ssh.service || true
+  - git clone https://github.com/cowrie/cowrie.git /opt/cowrie
+%{ if cowrie_ref != "" ~}
+  - git -C /opt/cowrie checkout ${cowrie_ref}
+%{ endif ~}
+  - cp /opt/cowrie-setup/cowrie.cfg /opt/cowrie/etc/cowrie.cfg
+  - python3 -m venv /opt/cowrie/cowrie-env
+  - /opt/cowrie/cowrie-env/bin/pip install --upgrade pip
+  - /opt/cowrie/cowrie-env/bin/pip install -r /opt/cowrie/requirements.txt
+  - mkdir -p /opt/cowrie/var/log/cowrie /opt/cowrie/var/lib/cowrie/downloads /opt/cowrie/var/lib/cowrie/tty
+  - chown -R cowrie:cowrie /opt/cowrie
+  - systemctl daemon-reload
+  - systemctl enable --now cowrie

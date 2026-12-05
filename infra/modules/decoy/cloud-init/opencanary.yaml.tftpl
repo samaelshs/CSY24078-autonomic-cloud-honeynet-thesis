@@ -1,0 +1,43 @@
+#cloud-config
+# Web/DB decoy: OpenCanary (low interaction) with only the role's service enabled.
+# Manage this VM with `az vm run-command`; no inbound management port is allowed.
+package_update: true
+packages:
+  - python3-venv
+  - python3-dev
+  - build-essential
+  - libssl-dev
+  - libffi-dev
+  - libpcap-dev
+
+write_files:
+  - path: /etc/opencanaryd/opencanary.conf
+    permissions: "0644"
+    encoding: b64
+    content: ${config_b64}
+
+  - path: /etc/systemd/system/opencanary.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=OpenCanary honeypot
+      After=network-online.target
+      Wants=network-online.target
+
+      [Service]
+      Environment=PATH=/opt/opencanary/env/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      # --dev keeps opencanaryd in the foreground so systemd supervises it.
+      ExecStart=/opt/opencanary/env/bin/opencanaryd --dev
+      Restart=on-failure
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+
+runcmd:
+  - mkdir -p /var/log/opencanary
+  - python3 -m venv /opt/opencanary/env
+  - /opt/opencanary/env/bin/pip install --upgrade pip
+  - /opt/opencanary/env/bin/pip install opencanary
+  - systemctl daemon-reload
+  - systemctl enable --now opencanary
