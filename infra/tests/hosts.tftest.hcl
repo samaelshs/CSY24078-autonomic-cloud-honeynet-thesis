@@ -22,7 +22,7 @@ run "minimal_profile_is_one_ssh_decoy" {
   }
 }
 
-run "small_dmz_profile_has_three_roles" {
+run "small_dmz_profile_fits_region_quota" {
   command = plan
 
   variables {
@@ -30,13 +30,38 @@ run "small_dmz_profile_has_three_roles" {
   }
 
   assert {
-    condition     = toset([for d in module.decoy : d.role]) == toset(["ssh", "web", "db"])
-    error_message = "small-dmz should deploy one SSH, one web and one database decoy."
+    condition     = toset([for d in module.decoy : d.role]) == toset(["ssh", "web-db"])
+    error_message = "small-dmz should deploy an SSH decoy and a web+database decoy."
   }
 
   assert {
-    condition     = strcontains(module.decoy["web-01"].cloud_init, "opencanary") && !strcontains(module.decoy["web-01"].cloud_init, "cowrie")
-    error_message = "Web decoy should run OpenCanary, not Cowrie."
+    condition     = local.vm_count == 3
+    error_message = "small-dmz plus prod should be exactly 3 VMs (student quota, D18)."
+  }
+
+  assert {
+    condition     = strcontains(module.decoy["svc-01"].cloud_init, "opencanary") && !strcontains(module.decoy["svc-01"].cloud_init, "cowrie")
+    error_message = "The web+database decoy should run OpenCanary, not Cowrie."
+  }
+}
+
+run "quota_guard_blocks_oversized_plan" {
+  command = plan
+
+  variables {
+    decoy_profile      = "small-dmz"
+    max_vms_per_region = 2
+  }
+
+  expect_failures = [azurerm_linux_virtual_machine.prod]
+}
+
+run "bastion_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(azurerm_bastion_host.dev) == 0
+    error_message = "Bastion should be off by default (not offered in polandcentral)."
   }
 }
 
@@ -56,22 +81,14 @@ run "cowrie_ref_is_pinned_when_set" {
 run "bastion_is_developer_sku" {
   command = plan
 
+  variables {
+    location       = "germanywestcentral"
+    enable_bastion = true
+  }
+
   assert {
     condition     = azurerm_bastion_host.dev[0].sku == "Developer"
     error_message = "Bastion must use the free Developer SKU."
-  }
-}
-
-run "bastion_can_be_disabled" {
-  command = plan
-
-  variables {
-    enable_bastion = false
-  }
-
-  assert {
-    condition     = length(azurerm_bastion_host.dev) == 0
-    error_message = "enable_bastion = false should remove Bastion."
   }
 }
 
@@ -83,4 +100,29 @@ run "rejects_unknown_profile" {
   }
 
   expect_failures = [var.decoy_profile]
+}
+
+run "bastion_blocked_in_unsupported_region" {
+  command = plan
+
+  variables {
+    location       = "polandcentral"
+    enable_bastion = true
+  }
+
+  expect_failures = [azurerm_bastion_host.dev]
+}
+
+run "poland_without_bastion_plans" {
+  command = plan
+
+  variables {
+    location       = "polandcentral"
+    enable_bastion = false
+  }
+
+  assert {
+    condition     = azurerm_resource_group.honeynet.location == "polandcentral" && length(azurerm_bastion_host.dev) == 0
+    error_message = "polandcentral with enable_bastion = false should plan cleanly."
+  }
 }

@@ -10,6 +10,12 @@ variables {
 run "restricted_without_attacker_opens_nothing" {
   command = plan
 
+  # Set explicitly: terraform test also loads the real terraform.tfvars, which may list IPs.
+  variables {
+    attacker_source_cidrs = []
+    legit_client_cidrs    = []
+  }
+
   assert {
     condition     = length(azurerm_network_security_rule.decoys_allow_services) == 0 && length(azurerm_network_security_rule.prod_allow_http) == 0
     error_message = "With no attacker or client CIDRs, no inbound allow rules should exist."

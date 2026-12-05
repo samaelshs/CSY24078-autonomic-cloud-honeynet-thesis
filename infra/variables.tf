@@ -4,9 +4,9 @@ variable "subscription_id" {
 }
 
 variable "location" {
-  description = "Azure region for all resources. Restricted by subscription policy to the regions listed in the validation."
+  description = "Azure region for the honeynet (VMs, network, and later monitoring). Restricted by subscription policy to the regions listed in the validation. polandcentral is the default because it offers B-series sizes to the student subscription (D18)."
   type        = string
-  default     = "germanywestcentral"
+  default     = "polandcentral"
 
   validation {
     condition = contains([
@@ -88,7 +88,7 @@ variable "decoy_service_ports" {
 }
 
 variable "decoy_profile" {
-  description = "Decoy set to deploy (see locals.tf). \"minimal\": one SSH decoy, for cheap development runs. \"small-dmz\": SSH, web and database decoys (D15), for evaluation runs."
+  description = "Decoy set to deploy (see locals.tf). \"minimal\": one SSH decoy, for cheap development runs. \"small-dmz\": an SSH decoy and a web+database decoy (D15, D18), for evaluation runs."
   type        = string
   default     = "minimal"
 
@@ -116,13 +116,19 @@ variable "admin_ssh_public_key" {
 }
 
 variable "enable_bastion" {
-  description = "Deploy Bastion Developer (free) for portal SSH to the prod VM (D10)."
+  description = "Deploy Bastion Developer (free) for portal SSH to the prod VM (D10). Off by default: it is not offered in polandcentral (D18)."
   type        = bool
-  default     = true
+  default     = false
 }
 
 variable "cowrie_ref" {
   description = "Git ref of Cowrie to install on SSH decoys. Empty = default branch; pin to a commit once a build works."
   type        = string
   default     = ""
+}
+
+variable "max_vms_per_region" {
+  description = "Regional limit on VMs, each with one Standard public IP. The student subscription allows 6 vCPUs and 3 Standard public IPs per region, so 3 two-vCPU VMs (D18)."
+  type        = number
+  default     = 3
 }

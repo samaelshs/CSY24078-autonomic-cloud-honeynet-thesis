@@ -4,12 +4,12 @@ variable "name" {
 }
 
 variable "role" {
-  description = "Decoy role: \"ssh\" runs Cowrie on 22; \"web\" and \"db\" run OpenCanary on 80 and 3306."
+  description = "Decoy role: \"ssh\" runs Cowrie on 22; \"web\", \"db\" and \"web-db\" run OpenCanary on 80, 3306, or both."
   type        = string
 
   validation {
-    condition     = contains(["ssh", "web", "db"], var.role)
-    error_message = "role must be ssh, web or db."
+    condition     = contains(["ssh", "web", "db", "web-db"], var.role)
+    error_message = "role must be ssh, web, db or web-db."
   }
 }
 

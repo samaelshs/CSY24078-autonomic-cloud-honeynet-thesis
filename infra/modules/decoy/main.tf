@@ -20,11 +20,11 @@ locals {
       }
     }
 
-    "http.enabled"  = var.role == "web"
+    "http.enabled"  = contains(["web", "web-db"], var.role)
     "http.port"     = 80
     "http.banner"   = "Apache/2.4.58 (Ubuntu)"
     "http.skin"     = "nasLogin"
-    "mysql.enabled" = var.role == "db"
+    "mysql.enabled" = contains(["db", "web-db"], var.role)
     "mysql.port"    = 3306
     "mysql.banner"  = "5.7.44-log"
 
