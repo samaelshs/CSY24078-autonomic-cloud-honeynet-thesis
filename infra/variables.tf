@@ -122,13 +122,47 @@ variable "enable_bastion" {
 }
 
 variable "cowrie_ref" {
-  description = "Git ref of Cowrie to install on SSH decoys. Empty = default branch; pin to a commit once a build works."
+  description = "Git ref of Cowrie to install on SSH decoys. Pinned to a commit verified on Ubuntu 24.04 (2026-12-06); empty = default branch."
   type        = string
-  default     = ""
+  default     = "ce7cbcb4fa7fdaf6e9d6f453013ce116efd5f79c"
 }
 
 variable "max_vms_per_region" {
   description = "Regional limit on VMs, each with one Standard public IP. The student subscription allows 6 vCPUs and 3 Standard public IPs per region, so 3 two-vCPU VMs (D18)."
   type        = number
   default     = 3
+}
+
+variable "monitoring_location" {
+  description = "Region for the Log Analytics workspace, Sentinel, the DCRs and (later) the playbooks. Sentinel is not offered in polandcentral, so this differs from location (D18)."
+  type        = string
+  default     = "germanywestcentral"
+
+  validation {
+    condition     = contains(["germanywestcentral", "francecentral", "switzerlandnorth"], var.monitoring_location)
+    error_message = "monitoring_location must be an allowed region where Microsoft Sentinel is offered: germanywestcentral, francecentral or switzerlandnorth."
+  }
+}
+
+variable "log_daily_quota_gb" {
+  description = "Daily ingestion cap on the workspace (cost guard). Ingestion stops for the rest of the day once reached."
+  type        = number
+  default     = 0.5
+}
+
+variable "flow_log_retention_days" {
+  description = "Days to keep VNet flow log blobs."
+  type        = number
+  default     = 7
+}
+
+variable "network_watcher_name" {
+  description = "Network Watcher in the honeynet region. Azure creates it automatically (NetworkWatcher_<region> in NetworkWatcherRG) when the first VNet is created there."
+  type        = string
+  default     = "NetworkWatcher_polandcentral"
+}
+
+variable "network_watcher_resource_group" {
+  type    = string
+  default = "NetworkWatcherRG"
 }

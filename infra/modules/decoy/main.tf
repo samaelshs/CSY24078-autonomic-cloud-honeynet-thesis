@@ -1,6 +1,7 @@
 # One decoy VM: public IP (inbound for the attacker, outbound for package installs, D16),
 # NIC in the decoy ASG, Ubuntu 24.04 with the honeypot installed by cloud-init.
-# No managed identity yet: the role-less identity for AMA arrives with telemetry (stage 3, D06).
+# Telemetry (stage 3): a role-less user-assigned identity, used only by the Azure Monitor Agent
+# to authenticate to the ingestion endpoint (D06), and a DCR association choosing the log file.
 
 locals {
   opencanary_config = {
@@ -114,6 +115,38 @@ resource "azurerm_linux_virtual_machine" "this" {
     version   = "latest"
   }
 
+  identity {
+    type         = "UserAssigned"
+    identity_ids = [var.user_assigned_identity_id]
+  }
+
   # Managed boot diagnostics: enables the serial console if cloud-init fails.
   boot_diagnostics {}
+}
+
+resource "azurerm_virtual_machine_extension" "ama" {
+  name                       = "AzureMonitorLinuxAgent"
+  virtual_machine_id         = azurerm_linux_virtual_machine.this.id
+  publisher                  = "Microsoft.Azure.Monitor"
+  type                       = "AzureMonitorLinuxAgent"
+  type_handler_version       = "1.0"
+  auto_upgrade_minor_version = true
+  automatic_upgrade_enabled  = true
+  tags                       = var.tags
+
+  # Tell the agent which identity to request tokens for (through IMDS).
+  settings = jsonencode({
+    authentication = {
+      managedIdentity = {
+        identifier-name  = "mi_res_id"
+        identifier-value = var.user_assigned_identity_id
+      }
+    }
+  })
+}
+
+resource "azurerm_monitor_data_collection_rule_association" "this" {
+  name                    = "dcra-decoy-${var.name}"
+  target_resource_id      = azurerm_linux_virtual_machine.this.id
+  data_collection_rule_id = var.data_collection_rule_id
 }

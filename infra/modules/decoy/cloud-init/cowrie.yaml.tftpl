@@ -60,6 +60,8 @@ runcmd:
   - python3 -m venv /opt/cowrie/cowrie-env
   - /opt/cowrie/cowrie-env/bin/pip install --upgrade pip
   - /opt/cowrie/cowrie-env/bin/pip install -r /opt/cowrie/requirements.txt
+  # Current Cowrie must be installed as a package, or its twistd plugin refuses to load.
+  - /opt/cowrie/cowrie-env/bin/pip install -e /opt/cowrie
   - mkdir -p /opt/cowrie/var/log/cowrie /opt/cowrie/var/lib/cowrie/downloads /opt/cowrie/var/lib/cowrie/tty
   - chown -R cowrie:cowrie /opt/cowrie
   - systemctl daemon-reload
