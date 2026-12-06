@@ -50,3 +50,16 @@ output "prod_public_ip" {
   description = "Public IP of the prod web VM (http://<ip>/)."
   value       = azurerm_public_ip.prod.ip_address
 }
+
+output "log_analytics_workspace" {
+  description = "Workspace name and resource ID (KQL queries, Sentinel onboarding in stage 4)."
+  value = {
+    name = azurerm_log_analytics_workspace.honeynet.name
+    id   = azurerm_log_analytics_workspace.honeynet.id
+  }
+}
+
+output "flow_log_storage_account" {
+  description = "Storage account receiving VNet flow log blobs."
+  value       = azurerm_storage_account.flowlogs.name
+}

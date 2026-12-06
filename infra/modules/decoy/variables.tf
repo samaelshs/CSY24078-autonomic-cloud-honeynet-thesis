@@ -59,3 +59,13 @@ variable "tags" {
   type    = map(string)
   default = {}
 }
+
+variable "user_assigned_identity_id" {
+  description = "User-assigned managed identity for the Azure Monitor Agent. It has no RBAC role assignments (D06)."
+  type        = string
+}
+
+variable "data_collection_rule_id" {
+  description = "DCR that tells the Azure Monitor Agent which honeypot log to ship."
+  type        = string
+}

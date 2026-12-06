@@ -34,6 +34,45 @@ locals {
   # Every VM here (decoys + prod) has one Standard public IP, so both counts are equal.
   vm_count = length(local.decoys) + 1
 
+  # Honeypot log schemas (stage 3). Stream columns = the JSON keys AMA parses; table columns =
+  # what lands in Log Analytics after the DCR transformation (timestamp -> TimeGenerated).
+  cowrie_stream_columns = {
+    timestamp = "string"
+    eventid   = "string"
+    src_ip    = "string"
+    src_port  = "int"
+    dst_ip    = "string"
+    dst_port  = "int"
+    session   = "string"
+    protocol  = "string"
+    username  = "string"
+    password  = "string"
+    input     = "string"
+    message   = "string"
+    sensor    = "string"
+  }
+  cowrie_table_columns = merge(
+    { TimeGenerated = "dateTime", Computer = "string", FilePath = "string" },
+    { for k, v in local.cowrie_stream_columns : k => v if k != "timestamp" }
+  )
+
+  opencanary_stream_columns = {
+    utc_time            = "string"
+    local_time          = "string"
+    local_time_adjusted = "string"
+    node_id             = "string"
+    logtype             = "int"
+    src_host            = "string"
+    src_port            = "int"
+    dst_host            = "string"
+    dst_port            = "int"
+    logdata             = "dynamic"
+  }
+  opencanary_table_columns = merge(
+    { TimeGenerated = "dateTime", Computer = "string", FilePath = "string" },
+    { for k, v in local.opencanary_stream_columns : k => v if !contains(["local_time", "local_time_adjusted"], k) }
+  )
+
   tags = {
     project     = "autonomic-cloud-honeynet"
     environment = var.environment

@@ -5,16 +5,15 @@ mock_provider "azurerm" {}
 variables {
   subscription_id      = "00000000-0000-0000-0000-000000000000"
   admin_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDanYsjioUJ9Ra24UqY9PuR/3Jdn3UUfEaqOOUb2SF/K terraform-test-only"
+
+  # Set here so the tests never depend on the private terraform.tfvars, which terraform test also loads.
+  attacker_source_cidrs = []
+  legit_client_cidrs    = []
 }
 
 run "restricted_without_attacker_opens_nothing" {
   command = plan
 
-  # Set explicitly: terraform test also loads the real terraform.tfvars, which may list IPs.
-  variables {
-    attacker_source_cidrs = []
-    legit_client_cidrs    = []
-  }
 
   assert {
     condition     = length(azurerm_network_security_rule.decoys_allow_services) == 0 && length(azurerm_network_security_rule.prod_allow_http) == 0
