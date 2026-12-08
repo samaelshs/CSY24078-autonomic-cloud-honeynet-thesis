@@ -166,3 +166,26 @@ variable "network_watcher_resource_group" {
   type    = string
   default = "NetworkWatcherRG"
 }
+
+variable "brute_force_threshold" {
+  description = "Cowrie login attempts (failed or accepted) from one source within the window that raise the brute-force alert."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.brute_force_threshold >= 2
+    error_message = "brute_force_threshold must be at least 2."
+  }
+}
+
+variable "brute_force_window_minutes" {
+  description = "Look-back window of the brute-force rule. Must exceed run frequency plus worst ingestion lag (D11)."
+  type        = number
+  default     = 30
+}
+
+variable "brute_force_frequency_minutes" {
+  description = "How often the brute-force rule runs."
+  type        = number
+  default     = 5
+}

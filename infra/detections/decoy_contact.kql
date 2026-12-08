@@ -1,0 +1,17 @@
+// Decoy contact (NRT). Nothing legitimate ever talks to a decoy (D15), so any source that
+// opens a session to one is treated as hostile. NRT rules read only rows ingested since the
+// previous run, so this query needs no time filter of its own.
+let cowrie = Cowrie_CL
+    | where eventid == "cowrie.session.connect"
+    | project TimeGenerated, SourceIp = src_ip, DecoyHost = Computer, Service = "ssh";
+let canary = OpenCanary_CL
+    | where logtype >= 2000            // 1000-1999 are OpenCanary's own status messages
+    | where isnotempty(src_host)
+    | project TimeGenerated, SourceIp = src_host, DecoyHost = Computer, Service = strcat("canary-", tostring(dst_port));
+union cowrie, canary
+| summarize FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated),
+            Events = count(),
+            Services = make_set(Service),
+            Decoys = make_set(DecoyHost)
+          by SourceIp

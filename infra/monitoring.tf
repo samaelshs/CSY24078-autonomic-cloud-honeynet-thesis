@@ -56,11 +56,31 @@ resource "azurerm_log_analytics_workspace_table_custom_log" "opencanary" {
 
 # --- Data collection rules -------------------------------------------------------
 
+# Table creation is asynchronous: the API returns before the new schema reaches the DCR
+# validator, and a DCR created in that gap fails with "InvalidPayload" (seen 2026-12-07,
+# 1-2 s apart). Wait before creating the DCRs; the wait reruns only if a table schema changes.
+resource "time_sleep" "tables_ready" {
+  create_duration = "60s"
+
+  # Built from the locals, not the table resources: their column attributes change from null
+  # to "" during apply, which the time provider rejects as an inconsistent plan.
+  triggers = {
+    cowrie     = jsonencode(local.cowrie_table_columns)
+    opencanary = jsonencode(local.opencanary_table_columns)
+  }
+
+  depends_on = [
+    azurerm_log_analytics_workspace_table_custom_log.cowrie,
+    azurerm_log_analytics_workspace_table_custom_log.opencanary,
+  ]
+}
+
 resource "azurerm_monitor_data_collection_rule" "cowrie" {
   name                = "dcr-cowrie-${var.environment}"
   location            = var.monitoring_location
   resource_group_name = azurerm_resource_group.honeynet.name
   tags                = local.tags
+  depends_on          = [time_sleep.tables_ready]
 
   stream_declaration {
     stream_name = "Custom-Json-Cowrie"
@@ -103,6 +123,7 @@ resource "azurerm_monitor_data_collection_rule" "opencanary" {
   location            = var.monitoring_location
   resource_group_name = azurerm_resource_group.honeynet.name
   tags                = local.tags
+  depends_on          = [time_sleep.tables_ready]
 
   stream_declaration {
     stream_name = "Custom-Json-OpenCanary"
