@@ -1,0 +1,22 @@
+// SSH brute force against a decoy (scheduled). Counts login attempts per source, failed and
+// "successful" alike: Cowrie's default userdb accepts almost any password, and a login to a
+// honeypot is still only a guess, so the number of attempts is the signal (D20). The window is
+// wider than the worst ingestion lag seen (D11: up to about 7 minutes), and a source only fires
+// when it produced new rows since the previous run, so an old burst does not raise a fresh
+// alert every ${frequency_minutes} minutes.
+let window = ${window_minutes}m;
+let frequency = ${frequency_minutes}m;
+let threshold = ${threshold};
+Cowrie_CL
+| where TimeGenerated > ago(window)
+| where eventid in ("cowrie.login.failed", "cowrie.login.success")
+| summarize Attempts = count(),
+            Failed = countif(eventid == "cowrie.login.failed"),
+            Succeeded = countif(eventid == "cowrie.login.success"),
+            DistinctUsernames = dcount(username),
+            FirstSeen = min(TimeGenerated),
+            LastSeen = max(TimeGenerated),
+            LastIngested = max(ingestion_time())
+          by SourceIp = src_ip
+| where Attempts >= threshold and LastIngested > ago(frequency)
+| project-away LastIngested
