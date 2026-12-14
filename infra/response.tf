@@ -3,6 +3,12 @@
 # attacker IP to the quarantine rule on both NSGs (D16) and records the block, with an expiry
 # time, in a Sentinel watchlist (the Knowledge part). An expiry playbook removes blocks whose
 # time is up. Both playbooks are Consumption Logic Apps in the monitoring region (D18).
+#
+# Fast path (stage 5b, D23): a sensor on each SSH decoy posts a contact straight to a third
+# Logic App over HTTPS, skipping ingestion and the Sentinel pipeline. It shares the containment
+# playbook's guardrails (playbooks/block_ip.json.tftpl and update_rules.json.tftpl) and accepts
+# only Entra ID tokens issued to the decoys' managed identity. Sentinel still raises the incident
+# and finds the IP already blocked.
 
 data "azurerm_client_config" "current" {}
 
@@ -36,7 +42,11 @@ locals {
   }]
 
   quarantine_rule_ids = [for k in sort(keys(azurerm_network_security_rule.quarantine)) : azurerm_network_security_rule.quarantine[k].id]
-  watchlist_items_url = "https://management.azure.com${azurerm_log_analytics_workspace.honeynet.id}/providers/Microsoft.SecurityInsights/watchlists/${azurerm_sentinel_watchlist.quarantine.name}/watchlistItems"
+
+  # Built from the name rather than the watchlist resource, so the fast path (and with it the
+  # decoy VMs) need not wait for Sentinel onboarding to finish.
+  quarantine_watchlist_name = "honeynet-quarantine"
+  watchlist_items_url       = "https://management.azure.com${azurerm_log_analytics_workspace.honeynet.id}/providers/Microsoft.SecurityInsights/watchlists/${local.quarantine_watchlist_name}/watchlistItems"
 
   playbook_auth = jsonencode({
     type     = "ManagedServiceIdentity"
@@ -44,13 +54,37 @@ locals {
     audience = "https://management.azure.com/"
   })
 
-  contain_definition = jsondecode(templatefile("${path.module}/playbooks/contain.json.tftpl", {
+  # Shared guardrails: the per-IP checks and the rule update, rendered once per playbook.
+  block_ip_vars = {
     auth                = local.playbook_auth
     watchlist_items_url = local.watchlist_items_url
     allow_ranges        = jsonencode(local.allow_ranges)
-    rule_ids            = jsonencode(local.quarantine_rule_ids)
     block_minutes       = var.block_minutes
     max_active_blocks   = var.max_active_blocks
+  }
+  update_rules = templatefile("${path.module}/playbooks/update_rules.json.tftpl", {
+    auth     = local.playbook_auth
+    rule_ids = jsonencode(local.quarantine_rule_ids)
+  })
+
+  contain_definition = jsondecode(templatefile("${path.module}/playbooks/contain.json.tftpl", {
+    auth                = local.playbook_auth
+    watchlist_items_url = local.watchlist_items_url
+    block_ip = templatefile("${path.module}/playbooks/block_ip.json.tftpl", merge(local.block_ip_vars, {
+      incident_number = "@{triggerBody()?['object']?['properties']?['incidentNumber']}"
+      source          = "sentinel"
+    }))
+    update_rules = local.update_rules
+  }))
+
+  fastpath_definition = jsondecode(templatefile("${path.module}/playbooks/fastpath.json.tftpl", {
+    auth                = local.playbook_auth
+    watchlist_items_url = local.watchlist_items_url
+    block_ip = templatefile("${path.module}/playbooks/block_ip.json.tftpl", merge(local.block_ip_vars, {
+      incident_number = ""
+      source          = "fastpath"
+    }))
+    update_rules = local.update_rules
   }))
 
   expire_definition = jsondecode(templatefile("${path.module}/playbooks/expire.json.tftpl", {
@@ -61,16 +95,17 @@ locals {
     interval_minutes    = var.expiry_check_minutes
   }))
 
-  contain_workflow_name = "la-contain-${var.environment}"
-  expire_workflow_name  = "la-expire-${var.environment}"
-  sentinel_connection   = "azuresentinel-${var.environment}"
+  contain_workflow_name  = "la-contain-${var.environment}"
+  expire_workflow_name   = "la-expire-${var.environment}"
+  fastpath_workflow_name = "la-fastpath-${var.environment}"
+  sentinel_connection    = "azuresentinel-${var.environment}"
 }
 
 # --- Knowledge: the quarantine watchlist ----------------------------------------------------
 # One item per blocked IP: IP, BlockedAt, ExpiresAt, IncidentNumber, Source.
 
 resource "azurerm_sentinel_watchlist" "quarantine" {
-  name                       = "honeynet-quarantine"
+  name                       = local.quarantine_watchlist_name
   log_analytics_workspace_id = time_sleep.sentinel_ready.triggers["workspace_id"]
   display_name               = "Honeynet quarantine"
   description                = "IPs blocked by the containment playbook, with expiry times. Written by the playbooks, not by Terraform."
@@ -247,7 +282,7 @@ resource "azurerm_resource_group_template_deployment" "playbooks" {
     }
   })
 
-  depends_on = [time_sleep.rbac_ready]
+  depends_on = [time_sleep.rbac_ready, azurerm_sentinel_watchlist.quarantine]
 }
 
 locals {
@@ -283,4 +318,80 @@ resource "azurerm_sentinel_automation_rule" "contain" {
     logic_app_id = local.contain_workflow_id
     tenant_id    = data.azurerm_client_config.current.tenant_id
   }
+}
+
+# --- Fast path (stage 5b, D23) ---------------------------------------------------------------
+# HTTP-triggered Logic App called by the sensor on each SSH decoy. Authorization policy: only an
+# Entra ID token from this tenant, for Azure Resource Manager, whose subject is the decoys'
+# managed identity (role-less, D06). SAS signatures are turned off, so the trigger URL is not a
+# secret and no secret is stored on the decoy or in the Terraform state.
+# It does not wait for the role assignments: the decoy VMs depend on this deployment, and the
+# roles are needed only when a run happens.
+
+locals {
+  # Audience the sensor asks IMDS for. Azure Resource Manager is used only as a well-known
+  # audience: the decoy identity has no roles there, so the token is useless anywhere else.
+  fast_path_token_resource = "https://management.azure.com/"
+  fast_path_url            = var.fast_path_enabled ? jsondecode(azurerm_resource_group_template_deployment.fastpath[0].output_content).fastPathUrl.value : ""
+}
+
+resource "azurerm_resource_group_template_deployment" "fastpath" {
+  count = var.fast_path_enabled ? 1 : 0
+
+  name                = "fastpath-${local.name_suffix}"
+  resource_group_name = azurerm_resource_group.honeynet.name
+  deployment_mode     = "Incremental"
+
+  parameters_content = jsonencode({
+    fastpathDefinition = { value = local.fastpath_definition }
+  })
+
+  template_content = jsonencode({
+    "$schema"      = "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#"
+    contentVersion = "1.0.0.0"
+    parameters = {
+      fastpathDefinition = { type = "object" }
+    }
+    resources = [
+      {
+        type       = "Microsoft.Logic/workflows"
+        apiVersion = "2019-05-01"
+        name       = local.fastpath_workflow_name
+        location   = var.monitoring_location
+        tags       = local.tags
+        identity = {
+          type                   = "UserAssigned"
+          userAssignedIdentities = { (azurerm_user_assigned_identity.playbook.id) = {} }
+        }
+        properties = {
+          state      = "Enabled"
+          definition = "[parameters('fastpathDefinition')]"
+          accessControl = {
+            triggers = {
+              openAuthenticationPolicies = {
+                policies = {
+                  "decoy-sensor" = {
+                    type = "AAD"
+                    claims = [
+                      { name = "iss", value = "https://sts.windows.net/${data.azurerm_client_config.current.tenant_id}/" },
+                      { name = "aud", value = local.fast_path_token_resource },
+                      { name = "sub", value = azurerm_user_assigned_identity.decoy_ama.principal_id },
+                    ]
+                  }
+                }
+              }
+              sasAuthenticationPolicy = { state = "Disabled" }
+            }
+          }
+        }
+      },
+    ]
+    outputs = {
+      # The trigger URL without a SAS signature: the workflow endpoint plus the Request trigger's path.
+      fastPathUrl = {
+        type  = "string"
+        value = "[concat(reference(resourceId('Microsoft.Logic/workflows', '${local.fastpath_workflow_name}'), '2019-05-01').accessEndpoint, '/triggers/manual/paths/invoke?api-version=2016-10-01')]"
+      }
+    }
+  })
 }

@@ -1,0 +1,83 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {},
+  "triggers": {
+    "manual": {
+      "type": "Request",
+      "kind": "Http",
+      "inputs": {
+        "method": "POST",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "ip": { "type": "string" },
+            "eventTime": { "type": "string" },
+            "sensor": { "type": "string" }
+          },
+          "required": [ "ip" ]
+        }
+      },
+      "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+    }
+  },
+  "actions": {
+    "Now": {
+      "type": "Compose",
+      "inputs": "@utcNow()",
+      "runAfter": {}
+    },
+    "Init_toBlock": {
+      "type": "InitializeVariable",
+      "inputs": { "variables": [ { "name": "toBlock", "type": "array", "value": [] } ] },
+      "runAfter": { "Now": [ "Succeeded" ] }
+    },
+    "Init_decisions": {
+      "type": "InitializeVariable",
+      "inputs": { "variables": [ { "name": "decisions", "type": "array", "value": [] } ] },
+      "runAfter": { "Init_toBlock": [ "Succeeded" ] }
+    },
+    "List_watchlist": {
+      "type": "Http",
+      "inputs": {
+        "method": "GET",
+        "uri": "${watchlist_items_url}?api-version=2024-09-01",
+        "authentication": ${auth}
+      },
+      "runAfter": { "Init_decisions": [ "Succeeded" ] }
+    },
+    "Active_blocks": {
+      "type": "Query",
+      "inputs": {
+        "from": "@coalesce(body('List_watchlist')?['value'], json('[]'))",
+        "where": "@greater(ticks(item()?['properties']?['itemsKeyValue']?['ExpiresAt']), ticks(outputs('Now')))"
+      },
+      "runAfter": { "List_watchlist": [ "Succeeded" ] }
+    },
+    "IP": {
+      "type": "Compose",
+      "inputs": "@trim(coalesce(triggerBody()?['ip'], ''))",
+      "runAfter": { "Active_blocks": [ "Succeeded" ] }
+    },
+    "Octets": {
+      "type": "Compose",
+      "inputs": "@split(outputs('IP'), '.')",
+      "runAfter": { "IP": [ "Succeeded" ] }
+    },
+    "Is_IPv4": ${block_ip},
+    "Any_to_block": {
+      "type": "If",
+      "expression": { "and": [ { "greater": [ "@length(variables('toBlock'))", 0 ] } ] },
+      "runAfter": { "Is_IPv4": [ "Succeeded" ] },
+      "actions": {
+        "For_each_rule": ${update_rules}
+      }
+    },
+    "Decisions": {
+      "type": "Compose",
+      "inputs": "Fast path at @{outputs('Now')} (sensor @{triggerBody()?['sensor']}, contact @{triggerBody()?['eventTime']}): @{join(variables('decisions'), ' | ')}",
+      "runAfter": { "Any_to_block": [ "Succeeded" ] }
+    }
+  },
+  "outputs": {}
+}

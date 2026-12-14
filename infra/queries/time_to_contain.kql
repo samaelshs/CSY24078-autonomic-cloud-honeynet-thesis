@@ -1,0 +1,19 @@
+// Time to contain per blocked IP (stages 5 and 5b, D21/D23). Run in the Log Analytics workspace.
+// For each IP in the quarantine watchlist: the first decoy contact in the 30 minutes before the
+// block decision, and the seconds between the two. Source tells which path blocked it:
+// "fastpath" (sensor on the decoy) or "sentinel" (detection rule -> automation rule -> playbook).
+// Run it before the blocks expire: the expiry playbook deletes expired watchlist items.
+// BlockedAt is when the playbook decided; the NSG update lands a few seconds later, so the
+// attacker-side harness (stage 8) measures when connections actually start failing.
+let lookback = 30m;
+let blocks = _GetWatchlist('honeynet-quarantine')
+    | project IP = tostring(IP), BlockedAt = todatetime(BlockedAt), Source = tostring(Source);
+let contacts = union isfuzzy=true
+    (Cowrie_CL | where eventid == "cowrie.session.connect" | project TimeGenerated, IP = src_ip),
+    (OpenCanary_CL | where logtype >= 2000 | project TimeGenerated, IP = src_host);
+blocks
+| join kind=inner contacts on IP
+| where TimeGenerated between ((BlockedAt - lookback) .. BlockedAt)
+| summarize FirstContact = min(TimeGenerated) by IP, Source, BlockedAt
+| extend SecondsToContain = datetime_diff('second', BlockedAt, FirstContact)
+| order by BlockedAt asc

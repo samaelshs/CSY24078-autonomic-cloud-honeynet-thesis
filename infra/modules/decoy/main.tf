@@ -50,9 +50,23 @@ locals {
     "vnc.enabled"       = false
   }
 
+  # Fast-path sensor settings (stage 5b, D23). Not secret: the trigger accepts only Entra ID
+  # tokens of the decoy identity, which the sensor gets from IMDS at run time.
+  sensor_config = jsonencode({
+    url            = var.fast_path_url
+    client_id      = var.fast_path_identity_client_id
+    resource       = var.fast_path_token_resource
+    log_path       = "/opt/cowrie/var/log/cowrie/cowrie.json"
+    resend_minutes = var.fast_path_resend_minutes
+    sensor         = var.hostname
+  })
+
   cloud_init = var.role == "ssh" ? templatefile("${path.module}/cloud-init/cowrie.yaml.tftpl", {
-    hostname   = var.hostname
-    cowrie_ref = var.cowrie_ref
+    hostname          = var.hostname
+    cowrie_ref        = var.cowrie_ref
+    fast_path         = var.fast_path_url != ""
+    sensor_config_b64 = base64encode(local.sensor_config)
+    sensor_b64        = base64encode(file("${path.module}/sensor/honeysensor.py"))
     }) : templatefile("${path.module}/cloud-init/opencanary.yaml.tftpl", {
     config_b64 = base64encode(jsonencode(local.opencanary_config))
   })
