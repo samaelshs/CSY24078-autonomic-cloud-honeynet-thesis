@@ -1,6 +1,7 @@
 # Offline tests for the Analyze stage (stage 4, D11, D14, D15). Provider is mocked.
 
 mock_provider "azurerm" {}
+mock_provider "azuread" {}
 
 variables {
   subscription_id      = "00000000-0000-0000-0000-000000000000"

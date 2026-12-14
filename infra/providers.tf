@@ -10,3 +10,6 @@ provider "azurerm" {
   subscription_id     = var.subscription_id
   storage_use_azuread = true
 }
+# Used only to look up the Microsoft Sentinel service principal ("Azure Security Insights"),
+# which needs a role on the resource group to run playbooks (stage 5). Uses the az CLI login.
+provider "azuread" {}

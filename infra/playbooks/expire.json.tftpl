@@ -1,0 +1,136 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {},
+  "triggers": {
+    "Every_interval": {
+      "type": "Recurrence",
+      "recurrence": { "frequency": "Minute", "interval": ${interval_minutes} },
+      "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+    }
+  },
+  "actions": {
+    "Now": {
+      "type": "Compose",
+      "inputs": "@utcNow()",
+      "runAfter": {}
+    },
+    "List_watchlist": {
+      "type": "Http",
+      "inputs": {
+        "method": "GET",
+        "uri": "${watchlist_items_url}?api-version=2024-09-01",
+        "authentication": ${auth}
+      },
+      "runAfter": { "Now": [ "Succeeded" ] }
+    },
+    "Expired": {
+      "type": "Query",
+      "inputs": {
+        "from": "@coalesce(body('List_watchlist')?['value'], json('[]'))",
+        "where": "@lessOrEquals(ticks(item()?['properties']?['itemsKeyValue']?['ExpiresAt']), ticks(outputs('Now')))"
+      },
+      "runAfter": { "List_watchlist": [ "Succeeded" ] }
+    },
+    "Active": {
+      "type": "Query",
+      "inputs": {
+        "from": "@coalesce(body('List_watchlist')?['value'], json('[]'))",
+        "where": "@greater(ticks(item()?['properties']?['itemsKeyValue']?['ExpiresAt']), ticks(outputs('Now')))"
+      },
+      "runAfter": { "Expired": [ "Succeeded" ] }
+    },
+    "Expired_prefixes": {
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Expired')",
+        "select": "@concat(item()?['properties']?['itemsKeyValue']?['IP'], '/32')"
+      },
+      "runAfter": { "Active": [ "Succeeded" ] }
+    },
+    "Active_prefixes": {
+      "type": "Select",
+      "inputs": {
+        "from": "@body('Active')",
+        "select": "@concat(item()?['properties']?['itemsKeyValue']?['IP'], '/32')"
+      },
+      "runAfter": { "Expired_prefixes": [ "Succeeded" ] }
+    },
+    "For_each_rule": {
+      "type": "Foreach",
+      "foreach": ${rule_ids},
+      "runtimeConfiguration": { "concurrency": { "repetitions": 1 } },
+      "runAfter": { "Active_prefixes": [ "Succeeded" ] },
+      "actions": {
+        "Get_rule": {
+          "type": "Http",
+          "inputs": {
+            "method": "GET",
+            "uri": "https://management.azure.com@{items('For_each_rule')}?api-version=2024-05-01",
+            "authentication": ${auth}
+          },
+          "runAfter": {}
+        },
+        "Current_prefixes": {
+          "type": "Compose",
+          "inputs": "@union(coalesce(body('Get_rule')?['properties']?['sourceAddressPrefixes'], json('[]')), if(empty(coalesce(body('Get_rule')?['properties']?['sourceAddressPrefix'], '')), json('[]'), createArray(body('Get_rule')?['properties']?['sourceAddressPrefix'])))",
+          "runAfter": { "Get_rule": [ "Succeeded" ] }
+        },
+        "Keep": {
+          "type": "Query",
+          "inputs": {
+            "from": "@outputs('Current_prefixes')",
+            "where": "@or(not(contains(body('Expired_prefixes'), item())), contains(body('Active_prefixes'), item()))"
+          },
+          "runAfter": { "Current_prefixes": [ "Succeeded" ] }
+        },
+        "Desired_prefixes": {
+          "type": "Compose",
+          "inputs": "@union(createArray('${placeholder}'), body('Keep'), body('Active_prefixes'))",
+          "runAfter": { "Keep": [ "Succeeded" ] }
+        },
+        "Rule_differs": {
+          "type": "If",
+          "expression": {
+            "or": [
+              { "not": { "equals": [ "@length(outputs('Desired_prefixes'))", "@length(outputs('Current_prefixes'))" ] } },
+              { "not": { "equals": [ "@length(union(outputs('Desired_prefixes'), outputs('Current_prefixes')))", "@length(outputs('Desired_prefixes'))" ] } }
+            ]
+          },
+          "runAfter": { "Desired_prefixes": [ "Succeeded" ] },
+          "actions": {
+            "Update_rule": {
+              "type": "Http",
+              "inputs": {
+                "method": "PUT",
+                "uri": "https://management.azure.com@{items('For_each_rule')}?api-version=2024-05-01",
+                "body": "@setProperty(body('Get_rule'), 'properties', setProperty(removeProperty(body('Get_rule')?['properties'], 'sourceAddressPrefix'), 'sourceAddressPrefixes', outputs('Desired_prefixes')))",
+                "authentication": ${auth}
+              },
+              "operationOptions": "DisableAsyncPattern",
+              "runAfter": {}
+            }
+          }
+        }
+      }
+    },
+    "For_each_expired": {
+      "type": "Foreach",
+      "foreach": "@body('Expired')",
+      "runtimeConfiguration": { "concurrency": { "repetitions": 1 } },
+      "runAfter": { "For_each_rule": [ "Succeeded" ] },
+      "actions": {
+        "Delete_item": {
+          "type": "Http",
+          "inputs": {
+            "method": "DELETE",
+            "uri": "${watchlist_items_url}/@{items('For_each_expired')?['name']}?api-version=2024-09-01",
+            "authentication": ${auth}
+          },
+          "runAfter": {}
+        }
+      }
+    }
+  },
+  "outputs": {}
+}

@@ -1,6 +1,7 @@
 # Offline tests for the Monitor stage (stage 3, D04, D06, D18). Provider is mocked.
 
 mock_provider "azurerm" {}
+mock_provider "azuread" {}
 
 variables {
   subscription_id      = "00000000-0000-0000-0000-000000000000"

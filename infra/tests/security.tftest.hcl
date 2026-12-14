@@ -1,6 +1,7 @@
 # Offline tests for exposure and segmentation (D16). Provider is mocked; nothing is deployed.
 
 mock_provider "azurerm" {}
+mock_provider "azuread" {}
 
 variables {
   subscription_id      = "00000000-0000-0000-0000-000000000000"

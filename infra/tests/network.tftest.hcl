@@ -2,6 +2,7 @@
 # and nothing is deployed. Run from infra/: terraform test
 
 mock_provider "azurerm" {}
+mock_provider "azuread" {}
 
 variables {
   subscription_id      = "00000000-0000-0000-0000-000000000000"

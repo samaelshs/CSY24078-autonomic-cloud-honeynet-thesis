@@ -63,3 +63,12 @@ output "flow_log_storage_account" {
   description = "Storage account receiving VNet flow log blobs."
   value       = azurerm_storage_account.flowlogs.name
 }
+
+output "playbooks" {
+  description = "Containment and expiry Logic Apps, and the watchlist that records active blocks (stage 5)."
+  value = {
+    contain   = local.contain_workflow_name
+    expire    = local.expire_workflow_name
+    watchlist = azurerm_sentinel_watchlist.quarantine.name
+  }
+}
