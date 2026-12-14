@@ -189,3 +189,49 @@ variable "brute_force_frequency_minutes" {
   type        = number
   default     = 5
 }
+
+# --- Response (stage 5, D21) ---------------------------------------------------------
+
+variable "block_minutes" {
+  description = "How long a contained IP stays in the quarantine rule before the expiry playbook removes it."
+  type        = number
+  default     = 60
+
+  validation {
+    condition     = var.block_minutes >= 10 && var.block_minutes <= 10080
+    error_message = "block_minutes must be between 10 minutes and 7 days."
+  }
+}
+
+variable "max_active_blocks" {
+  description = "Upper limit on IPs blocked at the same time. New IPs beyond it are logged on the incident but not blocked (guards against flooding the rule)."
+  type        = number
+  default     = 50
+
+  validation {
+    condition     = var.max_active_blocks >= 1 && var.max_active_blocks <= 1000
+    error_message = "max_active_blocks must be between 1 and 1000."
+  }
+}
+
+variable "expiry_check_minutes" {
+  description = "How often the expiry playbook runs. Each run costs a few Logic App actions."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.expiry_check_minutes >= 1 && var.expiry_check_minutes <= 60
+    error_message = "expiry_check_minutes must be between 1 and 60."
+  }
+}
+
+variable "containment_allowlist_cidrs" {
+  description = "Extra IPv4 CIDRs the playbook must never block. legit_client_cidrs and reserved ranges are always included."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = alltrue([for c in var.containment_allowlist_cidrs : can(cidrhost(c, 0)) && !strcontains(c, ":")])
+    error_message = "containment_allowlist_cidrs must contain IPv4 CIDRs only."
+  }
+}
