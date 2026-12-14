@@ -22,3 +22,8 @@ output "cloud_init" {
   description = "Rendered cloud-init (for tests and debugging)."
   value       = local.cloud_init
 }
+
+output "sensor_config" {
+  description = "Settings file of the fast-path sensor (SSH decoys with the fast path on)."
+  value       = local.sensor_config
+}

@@ -4,6 +4,26 @@
 mock_provider "azurerm" {}
 mock_provider "azuread" {}
 
+# The SSH decoy's cloud-init contains the fast-path trigger URL (stage 5b), from an ARM
+# deployment output, and the decoy identity's client ID. Give both known values so the
+# cloud-init text is known at plan time.
+override_resource {
+  target          = azurerm_user_assigned_identity.decoy_ama
+  override_during = plan
+  values = {
+    id        = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-honeynet-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-decoy-ama-dev"
+    client_id = "55555555-5555-5555-5555-555555555555"
+  }
+}
+
+override_resource {
+  target          = azurerm_resource_group_template_deployment.fastpath
+  override_during = plan
+  values = {
+    output_content = "{\"fastPathUrl\":{\"type\":\"String\",\"value\":\"https://prod-00.germanywestcentral.logic.azure.com:443/workflows/0000/triggers/manual/paths/invoke?api-version=2016-10-01\"}}"
+  }
+}
+
 variables {
   subscription_id      = "00000000-0000-0000-0000-000000000000"
   admin_ssh_public_key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDanYsjioUJ9Ra24UqY9PuR/3Jdn3UUfEaqOOUb2SF/K terraform-test-only"

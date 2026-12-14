@@ -1,0 +1,45 @@
+{
+  "type": "Foreach",
+  "foreach": ${rule_ids},
+  "runtimeConfiguration": { "concurrency": { "repetitions": 1 } },
+  "runAfter": {},
+  "actions": {
+    "Get_rule": {
+      "type": "Http",
+      "inputs": {
+        "method": "GET",
+        "uri": "https://management.azure.com@{items('For_each_rule')}?api-version=2024-05-01",
+        "authentication": ${auth}
+      },
+      "runAfter": {}
+    },
+    "Current_prefixes": {
+      "type": "Compose",
+      "inputs": "@union(coalesce(body('Get_rule')?['properties']?['sourceAddressPrefixes'], json('[]')), if(empty(coalesce(body('Get_rule')?['properties']?['sourceAddressPrefix'], '')), json('[]'), createArray(body('Get_rule')?['properties']?['sourceAddressPrefix'])))",
+      "runAfter": { "Get_rule": [ "Succeeded" ] }
+    },
+    "New_prefixes": {
+      "type": "Compose",
+      "inputs": "@union(outputs('Current_prefixes'), variables('toBlock'))",
+      "runAfter": { "Current_prefixes": [ "Succeeded" ] }
+    },
+    "Rule_needs_update": {
+      "type": "If",
+      "expression": { "and": [ { "greater": [ "@length(outputs('New_prefixes'))", "@length(outputs('Current_prefixes'))" ] } ] },
+      "runAfter": { "New_prefixes": [ "Succeeded" ] },
+      "actions": {
+        "Update_rule": {
+          "type": "Http",
+          "inputs": {
+            "method": "PUT",
+            "uri": "https://management.azure.com@{items('For_each_rule')}?api-version=2024-05-01",
+            "body": "@setProperty(body('Get_rule'), 'properties', setProperty(removeProperty(body('Get_rule')?['properties'], 'sourceAddressPrefix'), 'sourceAddressPrefixes', outputs('New_prefixes')))",
+            "authentication": ${auth}
+          },
+          "operationOptions": "DisableAsyncPattern",
+          "runAfter": {}
+        }
+      }
+    }
+  }
+}

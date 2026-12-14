@@ -48,6 +48,41 @@ write_files:
 
       [Install]
       WantedBy=multi-user.target
+%{ if fast_path ~}
+
+  # Fast-path sensor (stage 5b, D23): reports new contacts straight to the containment Logic App.
+  - path: /opt/honeysensor/honeysensor.py
+    permissions: "0755"
+    encoding: b64
+    content: ${sensor_b64}
+
+  - path: /etc/honeysensor/config.json
+    permissions: "0644"
+    encoding: b64
+    content: ${sensor_config_b64}
+
+  - path: /etc/systemd/system/honeysensor.service
+    permissions: "0644"
+    content: |
+      [Unit]
+      Description=Honeynet fast-path sensor
+      After=cowrie.service network-online.target
+      Wants=network-online.target
+
+      [Service]
+      ExecStart=/usr/bin/python3 /opt/honeysensor/honeysensor.py
+      # Unprivileged throwaway user; it only reads Cowrie's log and calls IMDS and the Logic App.
+      DynamicUser=yes
+      NoNewPrivileges=yes
+      ProtectSystem=strict
+      ProtectHome=yes
+      PrivateTmp=yes
+      Restart=always
+      RestartSec=5
+
+      [Install]
+      WantedBy=multi-user.target
+%{ endif ~}
 
 runcmd:
   # Free port 22 for Cowrie (Ubuntu 24.04 uses socket activation for sshd).
@@ -66,3 +101,6 @@ runcmd:
   - chown -R cowrie:cowrie /opt/cowrie
   - systemctl daemon-reload
   - systemctl enable --now cowrie
+%{ if fast_path ~}
+  - systemctl enable --now honeysensor
+%{ endif ~}

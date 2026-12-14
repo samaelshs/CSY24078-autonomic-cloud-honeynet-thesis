@@ -15,7 +15,13 @@ module "decoy" {
   cowrie_ref                    = var.cowrie_ref
   user_assigned_identity_id     = azurerm_user_assigned_identity.decoy_ama.id
   data_collection_rule_id       = each.value.role == "ssh" ? azurerm_monitor_data_collection_rule.cowrie.id : azurerm_monitor_data_collection_rule.opencanary.id
-  tags                          = local.tags
+
+  # Fast path (stage 5b, D23)
+  fast_path_url                = local.fast_path_url
+  fast_path_identity_client_id = azurerm_user_assigned_identity.decoy_ama.client_id
+  fast_path_token_resource     = local.fast_path_token_resource
+  fast_path_resend_minutes     = var.block_minutes
+  tags                         = local.tags
 
   # The NSG must be on the subnet before a public IP makes the VM reachable.
   depends_on = [azurerm_subnet_network_security_group_association.decoys]

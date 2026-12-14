@@ -235,3 +235,11 @@ variable "containment_allowlist_cidrs" {
     error_message = "containment_allowlist_cidrs must contain IPv4 CIDRs only."
   }
 }
+
+# --- Fast path (stage 5b, D23) --------------------------------------------------------
+
+variable "fast_path_enabled" {
+  description = "Run a sensor on each SSH decoy that sends a contact straight to the fast-path Logic App, skipping ingestion and Sentinel. Turn off to measure the Sentinel path alone."
+  type        = bool
+  default     = true
+}

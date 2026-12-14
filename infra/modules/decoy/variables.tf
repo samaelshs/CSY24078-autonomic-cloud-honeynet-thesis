@@ -69,3 +69,27 @@ variable "data_collection_rule_id" {
   description = "DCR that tells the Azure Monitor Agent which honeypot log to ship."
   type        = string
 }
+
+variable "fast_path_url" {
+  description = "Fast-path Logic App trigger URL (stage 5b, D23). Empty = no sensor. Only SSH decoys run the sensor."
+  type        = string
+  default     = ""
+}
+
+variable "fast_path_identity_client_id" {
+  description = "Client ID of the decoy managed identity the sensor requests its token for."
+  type        = string
+  default     = ""
+}
+
+variable "fast_path_token_resource" {
+  description = "Audience of the sensor's token; must match the fast-path authorization policy."
+  type        = string
+  default     = "https://management.azure.com/"
+}
+
+variable "fast_path_resend_minutes" {
+  description = "The sensor reports each IP at most once per this many minutes (the block duration)."
+  type        = number
+  default     = 60
+}
