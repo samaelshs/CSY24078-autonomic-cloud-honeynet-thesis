@@ -70,6 +70,26 @@ run "dcr_transforms_set_time_generated" {
   }
 }
 
+run "streams_declare_the_columns_the_agent_fills" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for dcr in [azurerm_monitor_data_collection_rule.cowrie, azurerm_monitor_data_collection_rule.opencanary] :
+      length(setsubtract(["Computer", "FilePath"], flatten([for s in dcr.stream_declaration : [for c in s.column : c.name]]))) == 0
+    ])
+    error_message = "Both streams must declare Computer and FilePath. The agent's values are dropped otherwise, and alerts cannot name the decoy (2026-12-27)."
+  }
+
+  assert {
+    condition = alltrue([
+      for t in [azurerm_log_analytics_workspace_table_custom_log.cowrie, azurerm_log_analytics_workspace_table_custom_log.opencanary] :
+      length(setsubtract(["TimeGenerated", "Computer", "FilePath"], [for c in t.column : c.name])) == 0
+    ])
+    error_message = "Both tables must keep the Computer and FilePath columns."
+  }
+}
+
 run "decoy_identity_has_no_roles_and_flow_logs_stay_in_vnet_region" {
   command = plan
 
