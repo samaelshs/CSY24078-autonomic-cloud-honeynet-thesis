@@ -3,7 +3,7 @@
 # polandcentral, D18); the VMs in var.location send to them across regions.
 
 resource "azurerm_log_analytics_workspace" "honeynet" {
-  name                         = "log-${local.name_suffix}"
+  name                         = "log-${local.name_suffix}-${local.deployment_suffix}" # unique per deployment, see detection.tf
   location                     = var.monitoring_location
   resource_group_name          = azurerm_resource_group.honeynet.name
   sku                          = "PerGB2018"
@@ -190,4 +190,11 @@ resource "azurerm_network_watcher_flow_log" "vnet" {
     enabled = true
     days    = var.flow_log_retention_days
   }
+
+  # Creating the flow log locks the VNet; a subnet association running at the same time failed
+  # with 409 "AnotherOperationInProgress" (2026-12-27).
+  depends_on = [
+    azurerm_subnet_network_security_group_association.decoys,
+    azurerm_subnet_network_security_group_association.prod,
+  ]
 }

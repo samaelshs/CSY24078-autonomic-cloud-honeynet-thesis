@@ -26,6 +26,21 @@ run "monitoring_plane_is_where_sentinel_exists" {
   }
 }
 
+run "workspace_name_is_unique_per_deployment" {
+  command = plan
+
+  override_resource {
+    target          = time_static.deployment
+    override_during = plan
+    values          = { unix = 1700000000 }
+  }
+
+  assert {
+    condition     = azurerm_log_analytics_workspace.honeynet.name == "log-honeynet-dev-1700000000"
+    error_message = "The workspace name must change with each deployment: Sentinel kept resolving a reused name to the deleted workspace (2026-12-27)."
+  }
+}
+
 run "rejects_monitoring_region_without_sentinel" {
   command = plan
 

@@ -167,6 +167,51 @@ run "automation_rule_runs_containment_for_both_rules" {
   }
 }
 
+run "repeat_alert_on_an_open_incident_runs_containment_again" {
+  command = plan
+
+  # The rule IDs are derived from the deployment time; fix it so they can be compared.
+  override_resource {
+    target          = time_static.deployment
+    override_during = plan
+    values          = { unix = 1700000000 }
+  }
+
+  assert {
+    condition     = azurerm_sentinel_automation_rule.contain_repeat.triggers_on == "Incidents" && azurerm_sentinel_automation_rule.contain_repeat.triggers_when == "Updated"
+    error_message = "A repeat contact joins the open incident (alert grouping), so containment must also start on incident updates."
+  }
+
+  assert {
+    condition = contains(jsondecode(azurerm_sentinel_automation_rule.contain_repeat.condition_json), {
+      conditionType       = "PropertyArrayChanged"
+      conditionProperties = { arrayType = "Alerts", changeType = "Added" }
+    })
+    error_message = "Only added alerts may trigger it. The playbook's own incident comment is also an update and would start an endless loop."
+  }
+
+  assert {
+    condition = anytrue([
+      for c in jsondecode(azurerm_sentinel_automation_rule.contain_repeat.condition_json) :
+      c.conditionType == "Property" && toset(try(c.conditionProperties.propertyValues, [])) == toset([
+        azurerm_sentinel_alert_rule_nrt.decoy_contact.id,
+        azurerm_sentinel_alert_rule_scheduled.ssh_brute_force.id,
+      ])
+    ])
+    error_message = "It must be limited to incidents from the two honeynet detection rules."
+  }
+
+  assert {
+    condition     = azurerm_sentinel_automation_rule.contain_repeat.action_playbook[0].logic_app_id == azurerm_sentinel_automation_rule.contain.action_playbook[0].logic_app_id
+    error_message = "Repeat alerts must run the same containment workflow, with the same guardrails."
+  }
+
+  assert {
+    condition     = azurerm_sentinel_automation_rule.contain_repeat.name != azurerm_sentinel_automation_rule.contain.name
+    error_message = "The two automation rules need different IDs."
+  }
+}
+
 run "too_short_block_is_rejected" {
   command = plan
 
