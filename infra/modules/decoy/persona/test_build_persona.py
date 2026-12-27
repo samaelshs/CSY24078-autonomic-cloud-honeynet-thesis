@@ -46,6 +46,11 @@ class LeakFilterTests(unittest.TestCase):
         text = "root 9 /opt/microsoft/azuremonitoragent/bin/agentlauncher\nroot 8 /usr/sbin/cron\n"
         self.assertEqual(bp.clean(text, HIDE), "root 8 /usr/sbin/cron\n")
 
+    def test_the_first_boot_script_is_hidden_from_the_process_list(self):
+        ps = ("USER PID COMMAND\nroot 1 /sbin/init\n"
+              "root 4946 /bin/sh /var/lib/cloud/instance/scripts/runcmd\n")
+        self.assertEqual(bp.process_list(ps, HIDE), ["USER PID COMMAND", "root 1 /sbin/init"])
+
 
 class AccountTests(unittest.TestCase):
     def test_passwd_keeps_system_accounts_and_adds_the_lure_accounts(self):

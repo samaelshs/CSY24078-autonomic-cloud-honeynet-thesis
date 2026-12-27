@@ -308,7 +308,7 @@ def run(*command, timeout=20):
 
 
 def process_list(output, banned):
-    noise = [*banned, "ps aux", "ps -ef", "cloud-init", "apt-get", "(sd-pam)"]
+    noise = [*banned, "ps aux", "ps -ef", "cloud-init", "/var/lib/cloud/", "apt-get", "(sd-pam)"]
     return [line for line in output.splitlines() if line and not hidden(line, noise)]
 
 

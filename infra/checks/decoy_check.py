@@ -85,7 +85,7 @@ TRACES = [
     ("programs without emulation", "systemctl status ssh", r"Exec format|command not found", r""),
     ("file contents", "cat /etc/ssh/sshd_config", r"\A\s*\Z", r"Subsystem\s+sftp"),
     # Traces of this project's own setup, not of stock Cowrie.
-    ("setup hidden: processes", "ps -ef", r"(?i)cowrie|twistd|honey|azuremonitor|cloud-init", r"PID"),
+    ("setup hidden: processes", "ps -ef", r"(?i)cowrie|twistd|honey|azuremonitor|cloud-init|/var/lib/cloud", r"PID"),
     ("setup hidden: files", "ls /opt /etc /etc/systemd/system /home", r"(?i)cowrie|honey|azuremonitor", r"passwd"),
     ("setup hidden: accounts", "cat /etc/passwd /etc/group /etc/shadow", r"(?i)cowrie|azureadmin", r"^root:"),
 ]
