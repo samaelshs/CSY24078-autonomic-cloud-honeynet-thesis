@@ -36,7 +36,11 @@ locals {
 
   # Honeypot log schemas (stage 3). Stream columns = the JSON keys AMA parses; table columns =
   # what lands in Log Analytics after the DCR transformation (timestamp -> TimeGenerated).
-  cowrie_stream_columns = {
+  # Computer and FilePath are not in the files: the agent fills them, but only if the stream
+  # declares them (Computer was blank until this was added, 2026-12-27).
+  agent_columns = { Computer = "string", FilePath = "string" }
+
+  cowrie_stream_columns = merge(local.agent_columns, {
     timestamp = "string"
     eventid   = "string"
     src_ip    = "string"
@@ -50,13 +54,13 @@ locals {
     input     = "string"
     message   = "string"
     sensor    = "string"
-  }
+  })
   cowrie_table_columns = merge(
-    { TimeGenerated = "dateTime", Computer = "string", FilePath = "string" },
+    { TimeGenerated = "dateTime" },
     { for k, v in local.cowrie_stream_columns : k => v if k != "timestamp" }
   )
 
-  opencanary_stream_columns = {
+  opencanary_stream_columns = merge(local.agent_columns, {
     utc_time            = "string"
     local_time          = "string"
     local_time_adjusted = "string"
@@ -67,9 +71,9 @@ locals {
     dst_host            = "string"
     dst_port            = "int"
     logdata             = "dynamic"
-  }
+  })
   opencanary_table_columns = merge(
-    { TimeGenerated = "dateTime", Computer = "string", FilePath = "string" },
+    { TimeGenerated = "dateTime" },
     { for k, v in local.opencanary_stream_columns : k => v if !contains(["local_time", "local_time_adjusted"], k) }
   )
 
