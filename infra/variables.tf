@@ -221,7 +221,7 @@ variable "brute_force_frequency_minutes" {
 # --- Response (stage 5, D21) ---------------------------------------------------------
 
 variable "block_minutes" {
-  description = "How long a contained IP stays in the quarantine rule before the expiry playbook removes it."
+  description = "How long a contained IP stays in the quarantine rule before the expiry playbook removes it, in posture NORMAL. posture_block_multipliers lengthens it in the higher postures."
   type        = number
   default     = 60
 
@@ -270,4 +270,77 @@ variable "fast_path_enabled" {
   description = "Run a sensor on each SSH decoy that sends a contact straight to the fast-path Logic App, skipping ingestion and Sentinel. Turn off to measure the Sentinel path alone."
   type        = bool
   default     = true
+}
+
+# --- Posture baseline (stage 6, D13/D26) ----------------------------------------------
+
+variable "posture_check_minutes" {
+  description = "How often the posture is re-evaluated. It moves at most one level per check."
+  type        = number
+  default     = 5
+
+  validation {
+    condition     = var.posture_check_minutes >= 1 && var.posture_check_minutes <= 60
+    error_message = "posture_check_minutes must be between 1 and 60."
+  }
+}
+
+variable "posture_window_minutes" {
+  description = "Decoy activity that reached the workspace within this many minutes counts towards the posture."
+  type        = number
+  default     = 15
+
+  validation {
+    condition     = var.posture_window_minutes >= 2 && var.posture_window_minutes <= 60
+    error_message = "posture_window_minutes must be between 2 and 60."
+  }
+}
+
+variable "posture_attack_login_attempts" {
+  description = "SSH login attempts within the window, over all sources, that mean UNDER_ATTACK."
+  type        = number
+  default     = 20
+
+  validation {
+    condition     = var.posture_attack_login_attempts >= 1
+    error_message = "posture_attack_login_attempts must be at least 1."
+  }
+}
+
+variable "posture_attack_sources" {
+  description = "Different sources active on the decoys within the window that mean UNDER_ATTACK. Raise it for internet mode, where unrelated scanners overlap all the time."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.posture_attack_sources >= 2
+    error_message = "posture_attack_sources must be at least 2: a single source is an ALERT."
+  }
+}
+
+variable "posture_calm_cycles" {
+  description = "Consecutive checks below the current level before the posture steps down one level."
+  type        = number
+  default     = 2
+
+  validation {
+    condition     = var.posture_calm_cycles >= 1
+    error_message = "posture_calm_cycles must be at least 1."
+  }
+}
+
+variable "posture_block_multipliers" {
+  description = "Factor on block_minutes for new blocks made in ALERT and UNDER_ATTACK. Set both to 1 for equal blocks in every posture (evaluation runs E1 and E2)."
+  type        = object({ alert = number, under_attack = number })
+  default     = { alert = 2, under_attack = 4 }
+
+  validation {
+    condition = (
+      var.posture_block_multipliers.alert >= 1 &&
+      var.posture_block_multipliers.under_attack >= var.posture_block_multipliers.alert &&
+      floor(var.posture_block_multipliers.alert) == var.posture_block_multipliers.alert &&
+      floor(var.posture_block_multipliers.under_attack) == var.posture_block_multipliers.under_attack
+    )
+    error_message = "posture_block_multipliers must be whole numbers with 1 <= alert <= under_attack."
+  }
 }

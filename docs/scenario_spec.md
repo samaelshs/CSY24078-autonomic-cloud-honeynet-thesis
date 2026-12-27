@@ -1,6 +1,6 @@
 # Scenario Specification
 
-**Version 1.0, 27 December 2026.** Fixed before the evaluation runs. Any later change is listed under [Changes](#changes) with its reason.
+**Version 1.1, 27 December 2026.** Fixed before the evaluation runs. Any later change is listed under [Changes](#changes) with its reason.
 
 ## Scenario
 
@@ -40,6 +40,18 @@ A small Azure workload, one public web server (*prod*), sits next to a few decoy
 | R10 | sets the same posture with a hosted AI model, under guardrails | Should |
 | R11 | presents SSH decoys that do not show Cowrie's known default traces | Should |
 | R12 | deploys and is removed entirely from code, with no stored secrets on the decoys | Must |
+
+## Posture definitions
+
+These definitions apply to R9 and R10, and label the E5 runs. They count decoy activity that reached the central log in the last 15 minutes: connections, login attempts and commands.
+
+| Posture | Definition |
+|---|---|
+| `NORMAL` | No decoy activity |
+| `ALERT` | Decoy activity from one source, with fewer than 20 login attempts |
+| `UNDER_ATTACK` | At least 20 login attempts in total, or activity from at least 2 sources |
+
+The posture is re-evaluated every 5 minutes and moves at most one level each time: up at the first check above the current level, down after two consecutive checks below it. A new block lasts longer in a higher posture (by default 60, 120 and 240 minutes). E1 and E2 use 10 minutes in every posture.
 
 ## Evaluation runs
 
@@ -95,3 +107,4 @@ The limits were set after preliminary tests in December 2026: 4.2 seconds on the
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 27 December 2026 | First version |
+| 1.1 | 27 December 2026 | Added the posture definitions, before any evaluation run. No limit changed |

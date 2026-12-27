@@ -37,6 +37,27 @@
       "inputs": { "variables": [ { "name": "decisions", "type": "array", "value": [] } ] },
       "runAfter": { "Init_toBlock": [ "Succeeded" ] }
     },
+    "Get_posture": {
+      "type": "Http",
+      "inputs": {
+        "method": "GET",
+        "uri": "${posture_item_url}?api-version=2024-09-01",
+        "authentication": ${auth},
+        "retryPolicy": { "type": "none" }
+      },
+      "limit": { "timeout": "PT10S" },
+      "runAfter": { "Init_decisions": [ "Succeeded" ] }
+    },
+    "Posture": {
+      "type": "Compose",
+      "inputs": "@body('Get_posture')?['properties']?['itemsKeyValue']?['Posture']",
+      "runAfter": { "Get_posture": [ "Succeeded" ] }
+    },
+    "Block_minutes": {
+      "type": "Compose",
+      "inputs": "@if(equals(outputs('Posture'), 'UNDER_ATTACK'), ${block_minutes["UNDER_ATTACK"]}, if(equals(outputs('Posture'), 'ALERT'), ${block_minutes["ALERT"]}, ${block_minutes["NORMAL"]}))",
+      "runAfter": { "Posture": [ "Succeeded", "Failed", "Skipped", "TimedOut" ] }
+    },
     "List_watchlist": {
       "type": "Http",
       "inputs": {
@@ -57,7 +78,7 @@
     "IP": {
       "type": "Compose",
       "inputs": "@trim(coalesce(triggerBody()?['ip'], ''))",
-      "runAfter": { "Active_blocks": [ "Succeeded" ] }
+      "runAfter": { "Active_blocks": [ "Succeeded" ], "Block_minutes": [ "Succeeded" ] }
     },
     "Octets": {
       "type": "Compose",

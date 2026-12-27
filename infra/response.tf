@@ -2,8 +2,10 @@
 # the containment playbook when either detection rule opens an incident, and a second rule runs
 # it when a repeat alert joins an open incident. The playbook adds the attacker IP to the
 # quarantine rule on both NSGs (D16) and records the block, with an expiry time, in a Sentinel
-# watchlist (the Knowledge part). An expiry playbook removes blocks whose time is up. Both
-# playbooks are Consumption Logic Apps in the monitoring region (D18).
+# watchlist (the Knowledge part). How long a block lasts depends on the current posture
+# (posture.tf); if the posture cannot be read, the block gets the NORMAL duration. An expiry
+# playbook removes blocks whose time is up. Both playbooks are Consumption Logic Apps in the
+# monitoring region (D18).
 #
 # Fast path (stage 5b, D23): a sensor on each SSH decoy posts a contact straight to a third
 # Logic App over HTTPS, skipping ingestion and the Sentinel pipeline. It shares the containment
@@ -60,7 +62,6 @@ locals {
     auth                = local.playbook_auth
     watchlist_items_url = local.watchlist_items_url
     allow_ranges        = jsonencode(local.allow_ranges)
-    block_minutes       = var.block_minutes
     max_active_blocks   = var.max_active_blocks
   }
   update_rules = templatefile("${path.module}/playbooks/update_rules.json.tftpl", {
@@ -71,6 +72,8 @@ locals {
   contain_definition = jsondecode(templatefile("${path.module}/playbooks/contain.json.tftpl", {
     auth                = local.playbook_auth
     watchlist_items_url = local.watchlist_items_url
+    posture_item_url    = local.posture_item_url
+    block_minutes       = local.block_minutes_by_posture
     block_ip = templatefile("${path.module}/playbooks/block_ip.json.tftpl", merge(local.block_ip_vars, {
       incident_number = "@{triggerBody()?['object']?['properties']?['incidentNumber']}"
       source          = "sentinel"
@@ -81,6 +84,8 @@ locals {
   fastpath_definition = jsondecode(templatefile("${path.module}/playbooks/fastpath.json.tftpl", {
     auth                = local.playbook_auth
     watchlist_items_url = local.watchlist_items_url
+    posture_item_url    = local.posture_item_url
+    block_minutes       = local.block_minutes_by_posture
     block_ip = templatefile("${path.module}/playbooks/block_ip.json.tftpl", merge(local.block_ip_vars, {
       incident_number = ""
       source          = "fastpath"
@@ -103,7 +108,7 @@ locals {
 }
 
 # --- Knowledge: the quarantine watchlist ----------------------------------------------------
-# One item per blocked IP: IP, BlockedAt, ExpiresAt, IncidentNumber, Source.
+# One item per blocked IP: IP, BlockedAt, ExpiresAt, IncidentNumber, Source, Posture.
 
 resource "azurerm_sentinel_watchlist" "quarantine" {
   name                       = local.quarantine_watchlist_name
@@ -186,6 +191,8 @@ resource "time_sleep" "rbac_ready" {
     azurerm_role_assignment.playbook_watchlist,
     azurerm_role_assignment.playbook_sentinel_responder,
     azurerm_role_assignment.sentinel_runs_playbooks,
+    azurerm_role_assignment.posture_query,
+    azurerm_role_assignment.posture_watchlist,
   ]
 }
 

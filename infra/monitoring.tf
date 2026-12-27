@@ -67,11 +67,13 @@ resource "time_sleep" "tables_ready" {
   triggers = {
     cowrie     = jsonencode(local.cowrie_table_columns)
     opencanary = jsonencode(local.opencanary_table_columns)
+    posture    = jsonencode(local.posture_columns)
   }
 
   depends_on = [
     azurerm_log_analytics_workspace_table_custom_log.cowrie,
     azurerm_log_analytics_workspace_table_custom_log.opencanary,
+    azurerm_log_analytics_workspace_table_custom_log.posture,
   ]
 }
 

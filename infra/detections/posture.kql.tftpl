@@ -1,0 +1,33 @@
+// Posture features and threshold target (stage 6). Always returns one row with one column: a JSON
+// object of counts only, so no text an attacker typed can reach whatever reads it.
+//
+// The window is measured by ingestion time, not event time. Rows arrive up to about 7 minutes
+// late, and this way every row is seen for the full window however late it arrived. The one-hour
+// limit on TimeGenerated only keeps an old backlog from raising the posture.
+//
+// Target: 0 = NORMAL (no decoy activity), 1 = ALERT (any activity), 2 = UNDER_ATTACK (many login
+// attempts, or several sources). The playbook moves towards the target one level at a time.
+let window = ${window_minutes}m;
+let attack_logins = ${attack_login_attempts};
+let attack_sources = ${attack_sources};
+let ssh = Cowrie_CL
+    | where TimeGenerated > ago(1h) and ingestion_time() > ago(window)
+    | where eventid in ("cowrie.session.connect", "cowrie.login.failed", "cowrie.login.success", "cowrie.command.input")
+    | project Source = src_ip, Service = "ssh", Kind = eventid;
+let canary = OpenCanary_CL
+    | where TimeGenerated > ago(1h) and ingestion_time() > ago(window)
+    | where logtype >= 2000 and isnotempty(src_host)   // 1000-1999 are OpenCanary's own status messages
+    | project Source = src_host, Service = strcat("canary-", tostring(dst_port)), Kind = "canary";
+union ssh, canary
+| summarize Contacts = countif(Kind in ("cowrie.session.connect", "canary")),
+            Sources = dcount(Source),
+            Services = dcount(Service),
+            LoginAttempts = countif(Kind startswith "cowrie.login."),
+            LoginSuccesses = countif(Kind == "cowrie.login.success"),
+            Commands = countif(Kind == "cowrie.command.input")
+| extend Target = case(LoginAttempts >= attack_logins or Sources >= attack_sources, 2,
+                       Sources >= 1, 1,
+                       0)
+| project Features = tostring(bag_pack("Contacts", Contacts, "Sources", Sources, "Services", Services,
+                                       "LoginAttempts", LoginAttempts, "LoginSuccesses", LoginSuccesses,
+                                       "Commands", Commands, "Target", Target))
