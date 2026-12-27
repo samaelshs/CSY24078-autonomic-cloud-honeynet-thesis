@@ -1,0 +1,126 @@
+{
+  "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {},
+  "triggers": {
+    "Every_interval": {
+      "type": "Recurrence",
+      "recurrence": { "frequency": "Minute", "interval": ${interval_minutes} },
+      "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+    }
+  },
+  "actions": {
+    "Now": {
+      "type": "Compose",
+      "inputs": "@utcNow()",
+      "runAfter": {}
+    },
+    "Get_state": {
+      "type": "Http",
+      "inputs": {
+        "method": "GET",
+        "uri": "${posture_item_url}?api-version=2024-09-01",
+        "authentication": ${arm_auth}
+      },
+      "runAfter": { "Now": [ "Succeeded" ] }
+    },
+    "Query_features": {
+      "type": "Http",
+      "inputs": {
+        "method": "POST",
+        "uri": "https://api.loganalytics.azure.com/v1/workspaces/${workspace_guid}/query",
+        "body": { "query": ${query} },
+        "authentication": ${query_auth}
+      },
+      "runAfter": { "Get_state": [ "Succeeded" ] }
+    },
+    "State": {
+      "type": "Compose",
+      "inputs": "@body('Get_state')?['properties']?['itemsKeyValue']",
+      "runAfter": { "Query_features": [ "Succeeded" ] }
+    },
+    "Features": {
+      "type": "Compose",
+      "inputs": "@json(body('Query_features')['tables'][0]['rows'][0][0])",
+      "runAfter": { "State": [ "Succeeded" ] }
+    },
+    "Level": {
+      "type": "Compose",
+      "inputs": "@int(outputs('State')['Level'])",
+      "runAfter": { "Features": [ "Succeeded" ] }
+    },
+    "Target": {
+      "type": "Compose",
+      "inputs": "@int(outputs('Features')['Target'])",
+      "runAfter": { "Level": [ "Succeeded" ] }
+    },
+    "Calm_count": {
+      "type": "Compose",
+      "inputs": "@if(less(outputs('Target'), outputs('Level')), add(int(outputs('State')['CalmCycles']), 1), 0)",
+      "runAfter": { "Target": [ "Succeeded" ] }
+    },
+    "New_level": {
+      "type": "Compose",
+      "inputs": "@if(greater(outputs('Target'), outputs('Level')), add(outputs('Level'), 1), if(greaterOrEquals(outputs('Calm_count'), ${calm_cycles}), sub(outputs('Level'), 1), outputs('Level')))",
+      "runAfter": { "Calm_count": [ "Succeeded" ] }
+    },
+    "New_calm_cycles": {
+      "type": "Compose",
+      "inputs": "@if(equals(outputs('New_level'), outputs('Level')), outputs('Calm_count'), 0)",
+      "runAfter": { "New_level": [ "Succeeded" ] }
+    },
+    "New_posture": {
+      "type": "Compose",
+      "inputs": "@createArray('NORMAL', 'ALERT', 'UNDER_ATTACK')[outputs('New_level')]",
+      "runAfter": { "New_calm_cycles": [ "Succeeded" ] }
+    },
+    "Update_state": {
+      "type": "Http",
+      "inputs": {
+        "method": "PUT",
+        "uri": "${posture_item_url}?api-version=2024-09-01",
+        "body": {
+          "properties": {
+            "itemsKeyValue": {
+              "Name": "current",
+              "Posture": "@{outputs('New_posture')}",
+              "Level": "@{outputs('New_level')}",
+              "CalmCycles": "@{outputs('New_calm_cycles')}",
+              "ChangedAt": "@{if(equals(outputs('New_level'), outputs('Level')), outputs('State')?['ChangedAt'], outputs('Now'))}",
+              "UpdatedAt": "@{outputs('Now')}"
+            }
+          }
+        },
+        "authentication": ${arm_auth}
+      },
+      "runAfter": { "New_posture": [ "Succeeded" ] }
+    },
+    "Log_decision": {
+      "type": "Http",
+      "inputs": {
+        "method": "POST",
+        "uri": "${log_url}",
+        "headers": { "Content-Type": "application/json" },
+        "body": [
+          {
+            "TimeGenerated": "@{outputs('Now')}",
+            "Engine": "thresholds",
+            "PreviousPosture": "@{outputs('State')['Posture']}",
+            "TargetPosture": "@{createArray('NORMAL', 'ALERT', 'UNDER_ATTACK')[outputs('Target')]}",
+            "Posture": "@{outputs('New_posture')}",
+            "CalmCycles": "@outputs('New_calm_cycles')",
+            "Contacts": "@outputs('Features')['Contacts']",
+            "Sources": "@outputs('Features')['Sources']",
+            "Services": "@outputs('Features')['Services']",
+            "LoginAttempts": "@outputs('Features')['LoginAttempts']",
+            "LoginSuccesses": "@outputs('Features')['LoginSuccesses']",
+            "Commands": "@outputs('Features')['Commands']"
+          }
+        ],
+        "authentication": ${log_auth}
+      },
+      "runAfter": { "Update_state": [ "Succeeded" ] }
+    }
+  },
+  "outputs": {}
+}

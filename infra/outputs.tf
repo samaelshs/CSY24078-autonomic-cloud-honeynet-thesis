@@ -65,11 +65,12 @@ output "flow_log_storage_account" {
 }
 
 output "playbooks" {
-  description = "Containment, expiry and fast-path Logic Apps, and the watchlist that records active blocks (stages 5 and 5b)."
+  description = "Containment, expiry, fast-path and posture Logic Apps, and the watchlist that records active blocks (stages 5, 5b and 6)."
   value = {
     contain   = local.contain_workflow_name
     expire    = local.expire_workflow_name
     fastpath  = var.fast_path_enabled ? local.fastpath_workflow_name : null
+    posture   = local.posture_workflow_name
     watchlist = azurerm_sentinel_watchlist.quarantine.name
   }
 }

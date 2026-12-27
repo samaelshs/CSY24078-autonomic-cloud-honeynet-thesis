@@ -96,9 +96,10 @@
                                   "itemsKeyValue": {
                                     "IP": "@{outputs('IP')}",
                                     "BlockedAt": "@{outputs('Now')}",
-                                    "ExpiresAt": "@{addMinutes(outputs('Now'), ${block_minutes})}",
+                                    "ExpiresAt": "@{addMinutes(outputs('Now'), outputs('Block_minutes'))}",
                                     "IncidentNumber": "${incident_number}",
-                                    "Source": "${source}"
+                                    "Source": "${source}",
+                                    "Posture": "@{coalesce(outputs('Posture'), 'unknown')}"
                                   }
                                 }
                               },
@@ -113,7 +114,7 @@
                           },
                           "Note_blocked": {
                             "type": "AppendToArrayVariable",
-                            "inputs": { "name": "decisions", "value": "@{outputs('IP')}: blocked on decoys and prod until @{addMinutes(outputs('Now'), ${block_minutes})}" },
+                            "inputs": { "name": "decisions", "value": "@{outputs('IP')}: blocked on decoys and prod until @{addMinutes(outputs('Now'), outputs('Block_minutes'))} (posture @{coalesce(outputs('Posture'), 'unknown')})" },
                             "runAfter": { "Add_to_block_list": [ "Succeeded" ] }
                           }
                         }
