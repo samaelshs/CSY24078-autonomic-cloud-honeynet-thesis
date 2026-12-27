@@ -127,6 +127,34 @@ variable "cowrie_ref" {
   default     = "ce7cbcb4fa7fdaf6e9d6f453013ce116efd5f79c"
 }
 
+variable "decoy_persona_enabled" {
+  description = "Give SSH decoys the Ubuntu 24.04 persona of their own VM, consistent with prod (D22). Turn off only to measure stock Cowrie."
+  type        = bool
+  default     = true
+}
+
+variable "cowrie_credentials" {
+  description = "Weak logins the SSH decoys accept; every other login is refused (D22). Lures, not secrets: never put a real password here."
+  type        = list(object({ username = string, password = string }))
+  default = [
+    { username = "root", password = "123456" },
+    { username = "root", password = "password" },
+    { username = "admin", password = "admin" },
+    { username = "ubuntu", password = "ubuntu" },
+    { username = "test", password = "test" },
+  ]
+
+  # In Cowrie's user database ':' separates fields, '*' matches anything, a leading '!' refuses
+  # and '/' starts a regular expression.
+  validation {
+    condition = length(var.cowrie_credentials) > 0 && alltrue([
+      for c in var.cowrie_credentials :
+      can(regex("^[a-z_][a-z0-9_-]*$", c.username)) && can(regex("^[A-Za-z0-9@#$%&+=._-]+$", c.password))
+    ])
+    error_message = "cowrie_credentials needs at least one login, with a plain Linux username and a password of letters, digits and @#$%&+=._- only."
+  }
+}
+
 variable "max_vms_per_region" {
   description = "Regional limit on VMs, each with one Standard public IP. The student subscription allows 6 vCPUs and 3 Standard public IPs per region, so 3 two-vCPU VMs (D18)."
   type        = number

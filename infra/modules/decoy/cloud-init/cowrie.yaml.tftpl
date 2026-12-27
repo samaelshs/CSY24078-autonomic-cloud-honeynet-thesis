@@ -48,6 +48,30 @@ write_files:
 
       [Install]
       WantedBy=multi-user.target
+%{ if persona ~}
+
+  # Persona (stage 5R, D22): makes Cowrie look like this Ubuntu 24.04 VM instead of its stock Debian.
+  - path: /opt/cowrie-setup/build_persona.py
+    permissions: "0644"
+    encoding: gz+b64
+    content: ${build_persona_gz}
+
+  - path: /opt/cowrie-setup/persona_commands.py
+    permissions: "0644"
+    encoding: gz+b64
+    content: ${persona_commands_gz}
+
+  - path: /opt/cowrie-setup/persona.json
+    permissions: "0600"
+    encoding: b64
+    content: ${persona_b64}
+
+  # The only logins Cowrie accepts.
+  - path: /opt/cowrie-setup/userdb.txt
+    permissions: "0644"
+    encoding: b64
+    content: ${userdb_b64}
+%{ endif ~}
 %{ if fast_path ~}
 
   # Fast-path sensor (stage 5b, D23): reports new contacts straight to the containment Logic App.
@@ -97,6 +121,12 @@ runcmd:
   - /opt/cowrie/cowrie-env/bin/pip install -r /opt/cowrie/requirements.txt
   # Current Cowrie must be installed as a package, or its twistd plugin refuses to load.
   - /opt/cowrie/cowrie-env/bin/pip install -e /opt/cowrie
+%{ if persona ~}
+  - cp /opt/cowrie-setup/userdb.txt /opt/cowrie/etc/userdb.txt
+  # If this fails, Cowrie starts with its stock persona and still detects; the message is in
+  # /var/log/cloud-init-output.log and checks/decoy_check.py fails.
+  - cd /opt/cowrie && /opt/cowrie/cowrie-env/bin/python /opt/cowrie-setup/build_persona.py || echo "WARNING decoy persona not applied"
+%{ endif ~}
   - mkdir -p /opt/cowrie/var/log/cowrie /opt/cowrie/var/lib/cowrie/downloads /opt/cowrie/var/lib/cowrie/tty
   - chown -R cowrie:cowrie /opt/cowrie
   - systemctl daemon-reload

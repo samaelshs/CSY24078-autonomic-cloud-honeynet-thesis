@@ -13,6 +13,8 @@ module "decoy" {
   admin_username                = var.admin_username
   admin_ssh_public_key          = var.admin_ssh_public_key
   cowrie_ref                    = var.cowrie_ref
+  persona_enabled               = var.decoy_persona_enabled
+  cowrie_credentials            = var.cowrie_credentials
   user_assigned_identity_id     = azurerm_user_assigned_identity.decoy_ama.id
   data_collection_rule_id       = each.value.role == "ssh" ? azurerm_monitor_data_collection_rule.cowrie.id : azurerm_monitor_data_collection_rule.opencanary.id
 

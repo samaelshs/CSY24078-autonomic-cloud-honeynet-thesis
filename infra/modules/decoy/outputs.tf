@@ -27,3 +27,13 @@ output "sensor_config" {
   description = "Settings file of the fast-path sensor (SSH decoys with the fast path on)."
   value       = local.sensor_config
 }
+
+output "persona_config" {
+  description = "Settings of the persona build (SSH decoys with the persona on)."
+  value       = local.persona_config
+}
+
+output "userdb" {
+  description = "Cowrie user database (SSH decoys with the persona on)."
+  value       = local.userdb
+}
