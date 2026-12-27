@@ -1,5 +1,5 @@
 // SSH brute force against a decoy (scheduled). Counts login attempts per source, failed and
-// "successful" alike: Cowrie's default userdb accepts almost any password, and a login to a
+// "successful" alike: the decoy accepts a few weak passwords on purpose, and a login to a
 // honeypot is still only a guess, so the number of attempts is the signal (D20). The window is
 // wider than the worst ingestion lag seen (D11: up to about 7 minutes), and a source only fires
 // when it produced new rows since the previous run, so an old burst does not raise a fresh

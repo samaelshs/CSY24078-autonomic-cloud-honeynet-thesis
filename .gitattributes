@@ -1,0 +1,4 @@
+# These files run on Linux VMs, so they keep LF line endings on every checkout.
+*.sh      text eol=lf
+*.py      text eol=lf
+*.tftpl   text eol=lf
