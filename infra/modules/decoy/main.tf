@@ -61,12 +61,29 @@ locals {
     sensor         = var.hostname
   })
 
+  # Persona (stage 5R, D22). The real admin account must not show up in the fake system, unless
+  # its name is also one of the lure logins.
+  persona_config = {
+    hostname = var.hostname
+    hide     = [for u in [var.admin_username] : u if !contains(var.cowrie_credentials[*].username, u)]
+    logins   = var.cowrie_credentials
+  }
+
+  # Cowrie's user database: first match wins, no match is refused.
+  userdb = join("", [for c in var.cowrie_credentials : "${c.username}:x:${c.password}\n"])
+
   cloud_init = var.role == "ssh" ? templatefile("${path.module}/cloud-init/cowrie.yaml.tftpl", {
     hostname          = var.hostname
     cowrie_ref        = var.cowrie_ref
     fast_path         = var.fast_path_url != ""
     sensor_config_b64 = base64encode(local.sensor_config)
     sensor_b64        = base64encode(file("${path.module}/sensor/honeysensor.py"))
+    persona           = var.persona_enabled
+    persona_b64       = base64encode(jsonencode(local.persona_config))
+    userdb_b64        = base64encode(local.userdb)
+    # Compressed, because custom data is limited to 64 KB.
+    build_persona_gz    = base64gzip(file("${path.module}/persona/build_persona.py"))
+    persona_commands_gz = base64gzip(file("${path.module}/persona/persona_commands.py"))
     }) : templatefile("${path.module}/cloud-init/opencanary.yaml.tftpl", {
     config_b64 = base64encode(jsonencode(local.opencanary_config))
   })
@@ -132,6 +149,13 @@ resource "azurerm_linux_virtual_machine" "this" {
   identity {
     type         = "UserAssigned"
     identity_ids = [var.user_assigned_identity_id]
+  }
+
+  lifecycle {
+    precondition {
+      condition     = length(base64encode(local.cloud_init)) < 65535
+      error_message = "The cloud-init of decoy ${var.name} is larger than the 64 KB Azure accepts as custom data."
+    }
   }
 
   # Managed boot diagnostics: enables the serial console if cloud-init fails.

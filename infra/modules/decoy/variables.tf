@@ -55,6 +55,18 @@ variable "cowrie_ref" {
   default     = ""
 }
 
+variable "persona_enabled" {
+  description = "Give Cowrie the Ubuntu 24.04 persona of the VM it runs on (stage 5R, D22). Off = stock Cowrie."
+  type        = bool
+  default     = true
+}
+
+variable "cowrie_credentials" {
+  description = "Logins Cowrie accepts; every other login is refused. Needs persona_enabled. Validated in the root module."
+  type        = list(object({ username = string, password = string }))
+  default     = []
+}
+
 variable "tags" {
   type    = map(string)
   default = {}
