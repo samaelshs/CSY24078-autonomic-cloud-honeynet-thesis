@@ -1,8 +1,9 @@
 # Plan and Execute stages of the MAPE-K loop (stage 5, D21). A Sentinel automation rule runs
-# the containment playbook when either detection rule opens an incident. The playbook adds the
-# attacker IP to the quarantine rule on both NSGs (D16) and records the block, with an expiry
-# time, in a Sentinel watchlist (the Knowledge part). An expiry playbook removes blocks whose
-# time is up. Both playbooks are Consumption Logic Apps in the monitoring region (D18).
+# the containment playbook when either detection rule opens an incident, and a second rule runs
+# it when a repeat alert joins an open incident. The playbook adds the attacker IP to the
+# quarantine rule on both NSGs (D16) and records the block, with an expiry time, in a Sentinel
+# watchlist (the Knowledge part). An expiry playbook removes blocks whose time is up. Both
+# playbooks are Consumption Logic Apps in the monitoring region (D18).
 #
 # Fast path (stage 5b, D23): a sensor on each SSH decoy posts a contact straight to a third
 # Logic App over HTTPS, skipping ingestion and the Sentinel pipeline. It shares the containment
@@ -287,21 +288,9 @@ resource "azurerm_resource_group_template_deployment" "playbooks" {
 
 locals {
   contain_workflow_id = jsondecode(azurerm_resource_group_template_deployment.playbooks.output_content).containWorkflowId.value
-}
 
-# --- Automation rule: incident from either detection rule -> containment playbook ------------
-
-resource "azurerm_sentinel_automation_rule" "contain" {
-  # The API requires a GUID. Derived from the deployment suffix so a rebuild gets a new one
-  # (Sentinel reserves deleted IDs for a while, see detection.tf).
-  name                       = uuidv5("url", "honeynet/${local.name_suffix}/contain/${local.rule_suffix}")
-  log_analytics_workspace_id = time_sleep.sentinel_ready.triggers["workspace_id"]
-  display_name               = "Honeynet: contain attacker IP"
-  order                      = 1
-  triggers_on                = "Incidents"
-  triggers_when              = "Created"
-
-  condition_json = jsonencode([{
+  # Both automation rules act only on incidents from the honeynet's own detection rules.
+  honeynet_incident_condition = {
     conditionType = "Property"
     conditionProperties = {
       propertyName = "IncidentRelatedAnalyticRuleIds"
@@ -311,7 +300,50 @@ resource "azurerm_sentinel_automation_rule" "contain" {
         azurerm_sentinel_alert_rule_scheduled.ssh_brute_force.id,
       ]
     }
-  }])
+  }
+}
+
+# --- Automation rule: incident from either detection rule -> containment playbook ------------
+
+resource "azurerm_sentinel_automation_rule" "contain" {
+  # The API requires a GUID. Derived from the deployment suffix so a rebuild gets a new one
+  # (Sentinel reserves deleted IDs for a while, see detection.tf).
+  name                       = uuidv5("url", "honeynet/${local.name_suffix}/contain/${local.deployment_suffix}")
+  log_analytics_workspace_id = time_sleep.sentinel_ready.triggers["workspace_id"]
+  display_name               = "Honeynet: contain attacker IP"
+  order                      = 1
+  triggers_on                = "Incidents"
+  triggers_when              = "Created"
+
+  condition_json = jsonencode([local.honeynet_incident_condition])
+
+  action_playbook {
+    order        = 1
+    logic_app_id = local.contain_workflow_id
+    tenant_id    = data.azurerm_client_config.current.tenant_id
+  }
+}
+
+# Alerts for the same IP are grouped into one incident for an hour (detection.tf), so an attacker
+# who comes back after the block expired adds an alert to the open incident and creates no new
+# one (seen live on 2026-12-27, D23). This rule runs the same playbook when an alert is added. If
+# the IP is still blocked, the playbook only re-checks the rules. The "alerts added" condition is
+# essential: the playbook's own comment also updates the incident and would trigger it forever.
+resource "azurerm_sentinel_automation_rule" "contain_repeat" {
+  name                       = uuidv5("url", "honeynet/${local.name_suffix}/contain-repeat/${local.deployment_suffix}")
+  log_analytics_workspace_id = time_sleep.sentinel_ready.triggers["workspace_id"]
+  display_name               = "Honeynet: contain attacker IP again (alert added)"
+  order                      = 2
+  triggers_on                = "Incidents"
+  triggers_when              = "Updated"
+
+  condition_json = jsonencode([
+    local.honeynet_incident_condition,
+    {
+      conditionType       = "PropertyArrayChanged"
+      conditionProperties = { arrayType = "Alerts", changeType = "Added" }
+    },
+  ])
 
   action_playbook {
     order        = 1

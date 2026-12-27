@@ -20,13 +20,15 @@ resource "time_sleep" "sentinel_ready" {
   depends_on = [time_sleep.tables_ready]
 }
 
-# Sentinel keeps a deleted rule's ID reserved for a while (409 "recently deleted"), so a
-# destroy-then-apply cycle cannot reuse fixed IDs. A per-deployment suffix avoids that; it
-# changes only when the deployment is recreated from scratch.
+# Two names cannot be reused by a destroy-then-apply cycle, so both carry a per-deployment
+# suffix, which changes only when the deployment is recreated from scratch:
+# - rule IDs: Sentinel keeps a deleted rule's ID reserved for a while (409 "recently deleted");
+# - the workspace name: Sentinel kept resolving a reused name to the deleted workspace's ID and
+#   refused both rules ("workspace could not be found") for over 2.5 h (2026-12-27).
 resource "time_static" "deployment" {}
 
 locals {
-  rule_suffix = time_static.deployment.unix
+  deployment_suffix = time_static.deployment.unix
 
   # Our own allowance for ingestion lag: the brute-force window must cover one run interval
   # plus the worst lag measured so far (D11: 427 s, rounded up to 10 minutes).
@@ -34,7 +36,7 @@ locals {
 }
 
 resource "azurerm_sentinel_alert_rule_nrt" "decoy_contact" {
-  name                       = "decoy-contact-${local.rule_suffix}"
+  name                       = "decoy-contact-${local.deployment_suffix}"
   log_analytics_workspace_id = time_sleep.sentinel_ready.triggers["workspace_id"]
   display_name               = "Honeynet: decoy contact"
   description                = "A source opened a session to a decoy. Nothing legitimate talks to a decoy (D15), so the source is treated as hostile."
@@ -73,7 +75,7 @@ resource "azurerm_sentinel_alert_rule_nrt" "decoy_contact" {
 }
 
 resource "azurerm_sentinel_alert_rule_scheduled" "ssh_brute_force" {
-  name                       = "ssh-brute-force-${local.rule_suffix}"
+  name                       = "ssh-brute-force-${local.deployment_suffix}"
   log_analytics_workspace_id = time_sleep.sentinel_ready.triggers["workspace_id"]
   display_name               = "Honeynet: SSH brute force against a decoy"
   description                = "At least ${var.brute_force_threshold} Cowrie login attempts (failed or accepted) from one source within ${var.brute_force_window_minutes} minutes."
