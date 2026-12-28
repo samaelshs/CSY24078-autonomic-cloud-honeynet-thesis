@@ -68,6 +68,11 @@ run "small_dmz_profile_fits_region_quota" {
     condition     = strcontains(module.decoy["svc-01"].cloud_init, "opencanary") && !strcontains(module.decoy["svc-01"].cloud_init, "cowrie")
     error_message = "The web+database decoy should run OpenCanary, not Cowrie."
   }
+
+  assert {
+    condition     = can(regex("pip install opencanary==[0-9.]+\n", module.decoy["svc-01"].cloud_init))
+    error_message = "OpenCanary should be pinned to an exact version, so every deployment runs the same decoy."
+  }
 }
 
 run "quota_guard_blocks_oversized_plan" {

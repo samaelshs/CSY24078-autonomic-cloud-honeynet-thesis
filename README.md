@@ -17,6 +17,7 @@ The platform monitors ingress attacks against low- and high-interaction decoy su
 ## Project Structure
 
 ```text
+├── attacker/     # Attack harness: attacker VM (own Terraform root) and scripted evaluation runs
 ├── daemon/       # Python autonomic engine (Analyze/Plan/Execute runtimes)
 ├── docs/         # Thesis documentation, specifications, and evaluation logs
 ├── infra/        # Terraform blueprints (Azure VNet, subnets, NSGs, decoy nodes)
