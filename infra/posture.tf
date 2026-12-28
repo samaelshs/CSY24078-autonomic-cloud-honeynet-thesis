@@ -1,8 +1,10 @@
-# Threat posture (stage 6, D13/D26): the threshold baseline. Every few minutes a playbook counts
-# the recent decoy activity, compares the counts with fixed thresholds, and moves the overall
-# posture (NORMAL, ALERT, UNDER_ATTACK) at most one level towards the result. The posture is kept
-# in a watchlist (Knowledge). The containment playbooks read it to decide how long a new block
-# lasts (Plan). Every decision is logged to Posture_CL.
+# Threat posture (stages 6 and 7, D13/D26/D27). Every few minutes a playbook counts the recent decoy
+# activity and derives a target posture (NORMAL, ALERT, UNDER_ATTACK) in two ways: from fixed
+# thresholds, and from an AI model that reads the same counts (ai.tf). The model may only raise the
+# threshold result; if it gives no valid answer, the thresholds decide alone. The overall posture
+# then moves at most one level towards the target. It is kept in a watchlist (Knowledge). The
+# containment playbooks read it to decide how long a new block lasts (Plan). Every decision is
+# logged to Posture_CL with both results.
 
 locals {
   # Built from names, like the quarantine watchlist: the fast path must not wait for Sentinel.
@@ -12,18 +14,31 @@ locals {
   posture_workflow_name  = "la-posture-${var.environment}"
 
   posture_columns = {
-    TimeGenerated   = "datetime"
-    Engine          = "string" # what set the target: "thresholds"
-    PreviousPosture = "string"
-    TargetPosture   = "string"
-    Posture         = "string"
-    CalmCycles      = "int"
-    Contacts        = "int"
-    Sources         = "int"
-    Services        = "int"
-    LoginAttempts   = "int"
-    LoginSuccesses  = "int"
-    Commands        = "int"
+    TimeGenerated      = "datetime"
+    Engine             = "string" # what set the target: "ai", "fallback" (AI on, no valid answer) or "thresholds"
+    PreviousPosture    = "string"
+    ThresholdPosture   = "string"
+    ModelPosture       = "string" # the model's own answer, before the guardrail; empty if none
+    ModelStatus        = "string" # "ok", "rejected" (answer failed the schema) or "no answer"
+    ModelReason        = "string"
+    ModelMs            = "int"
+    ModelTokensIn      = "int"
+    ModelTokensOut     = "int"
+    TargetPosture      = "string"
+    Posture            = "string"
+    CalmCycles         = "int"
+    Contacts           = "int"
+    Sources            = "int"
+    Services           = "int"
+    LoginAttempts      = "int"
+    LoginSuccesses     = "int"
+    Commands           = "int"
+    PrevContacts       = "int" # the window before, for the model only
+    PrevSources        = "int"
+    PrevServices       = "int"
+    PrevLoginAttempts  = "int"
+    PrevLoginSuccesses = "int"
+    PrevCommands       = "int"
   }
 
   # How long a new block lasts in each posture.
@@ -38,6 +53,7 @@ locals {
     arm   = "https://management.azure.com/"
     query = "https://api.loganalytics.io" # the newer api.loganalytics.azure.com audience is unknown to the tenant (AADSTS500011)
     log   = "https://monitor.azure.com/"
+    model = "https://cognitiveservices.azure.com"
     } : api => jsonencode({
       type     = "ManagedServiceIdentity"
       identity = azurerm_user_assigned_identity.posture.id
@@ -46,6 +62,7 @@ locals {
 
   posture_definition = jsondecode(templatefile("${path.module}/playbooks/posture.json.tftpl", {
     interval_minutes = var.posture_check_minutes
+    window_minutes   = var.posture_window_minutes
     calm_cycles      = var.posture_calm_cycles
     posture_item_url = local.posture_item_url
     workspace_guid   = azurerm_log_analytics_workspace.honeynet.workspace_id
@@ -53,6 +70,15 @@ locals {
     arm_auth         = local.posture_auth["arm"]
     query_auth       = local.posture_auth["query"]
     log_auth         = local.posture_auth["log"]
+    model_auth       = local.posture_auth["model"]
+    model_url        = local.model_url
+    model_request    = jsonencode(local.model_request)
+    answer_schema    = jsonencode(local.answer_schema)
+
+    # The guardrail. Model_target is -1 without a valid answer, so max() leaves the threshold
+    # result. No decoy activity (threshold 0) is always NORMAL, whatever the model says.
+    target_expression = local.ai_drives ? "@if(equals(outputs('Threshold_target'), 0), 0, max(outputs('Threshold_target'), outputs('Model_target')))" : "@outputs('Threshold_target')"
+    engine_expression = local.ai_drives ? "@{if(less(outputs('Model_target'), 0), 'fallback', 'ai')}" : "thresholds"
     query = jsonencode(templatefile("${path.module}/detections/posture.kql.tftpl", {
       window_minutes        = var.posture_window_minutes
       attack_login_attempts = var.posture_attack_login_attempts
@@ -95,7 +121,7 @@ resource "azurerm_sentinel_watchlist_item" "posture" {
 resource "azurerm_log_analytics_workspace_table_custom_log" "posture" {
   name         = "Posture_CL"
   workspace_id = azurerm_log_analytics_workspace.honeynet.id
-  description  = "One row per posture decision: the counts, the threshold target and the resulting posture."
+  description  = "One row per posture decision: the counts, the threshold and model results, and the resulting posture."
 
   dynamic "column" {
     for_each = local.posture_columns
@@ -151,7 +177,8 @@ resource "azurerm_monitor_data_collection_rule" "posture" {
 }
 
 # --- Identity ---------------------------------------------------------------------------------
-# Separate from the containment identity: this one reads logs and cannot edit the NSG rules.
+# Separate from the containment identity: this one reads logs and calls the AI model, and cannot
+# edit the NSG rules.
 
 resource "azurerm_user_assigned_identity" "posture" {
   name                = "id-posture-${var.environment}"
@@ -232,6 +259,8 @@ resource "azurerm_resource_group_template_deployment" "posture" {
   depends_on = [
     time_sleep.rbac_ready,
     azurerm_role_assignment.posture_log,
+    azurerm_role_assignment.posture_model,
+    azurerm_cognitive_deployment.posture,
     azurerm_sentinel_watchlist_item.posture,
   ]
 }

@@ -1,8 +1,11 @@
-// Posture timeline (stage 6): one row per decision, with the counts behind it.
+// Posture timeline (stages 6 and 7): one row per decision, with the threshold and model results
+// and the counts behind them.
 // Step is the change in level; acceptance criterion A11 allows only -1, 0 and 1.
 let level = (posture: string) { case(posture == "UNDER_ATTACK", 2, posture == "ALERT", 1, 0) };
 Posture_CL
 | extend Step = level(Posture) - level(PreviousPosture)
-| project TimeGenerated, Engine, PreviousPosture, TargetPosture, Posture, Step, CalmCycles,
-          Contacts, Sources, Services, LoginAttempts, LoginSuccesses, Commands
+| project TimeGenerated, Engine, PreviousPosture, ThresholdPosture, ModelPosture, TargetPosture, Posture,
+          Step, CalmCycles, ModelStatus, ModelMs, ModelTokensIn, ModelTokensOut, ModelReason,
+          Contacts, Sources, Services, LoginAttempts, LoginSuccesses, Commands,
+          PrevContacts, PrevSources, PrevServices, PrevLoginAttempts, PrevLoginSuccesses, PrevCommands
 | order by TimeGenerated asc

@@ -49,10 +49,67 @@
       "inputs": "@int(outputs('State')['Level'])",
       "runAfter": { "Features": [ "Succeeded" ] }
     },
-    "Target": {
+    "Threshold_target": {
       "type": "Compose",
       "inputs": "@int(outputs('Features')['Target'])",
       "runAfter": { "Level": [ "Succeeded" ] }
+    },
+    "Model_input": {
+      "type": "Compose",
+      "inputs": {
+        "window_minutes": ${window_minutes},
+        "current": {
+          "contacts": "@outputs('Features')['Contacts']",
+          "sources": "@outputs('Features')['Sources']",
+          "services": "@outputs('Features')['Services']",
+          "login_attempts": "@outputs('Features')['LoginAttempts']",
+          "login_successes": "@outputs('Features')['LoginSuccesses']",
+          "commands": "@outputs('Features')['Commands']"
+        },
+        "previous": {
+          "contacts": "@outputs('Features')['PrevContacts']",
+          "sources": "@outputs('Features')['PrevSources']",
+          "services": "@outputs('Features')['PrevServices']",
+          "login_attempts": "@outputs('Features')['PrevLoginAttempts']",
+          "login_successes": "@outputs('Features')['PrevLoginSuccesses']",
+          "commands": "@outputs('Features')['PrevCommands']"
+        }
+      },
+      "runAfter": { "Threshold_target": [ "Succeeded" ] }
+    },
+    "Ask_model": {
+      "type": "Http",
+      "inputs": {
+        "method": "POST",
+        "uri": "${model_url}",
+        "headers": { "Content-Type": "application/json" },
+        "body": ${model_request},
+        "authentication": ${model_auth},
+        "retryPolicy": { "type": "none" }
+      },
+      "limit": { "timeout": "PT30S" },
+      "runAfter": { "Model_input": [ "Succeeded" ] }
+    },
+    "Model_answer": {
+      "type": "ParseJson",
+      "inputs": {
+        "content": "@body('Ask_model')?['choices']?[0]?['message']?['content']",
+        "schema": ${answer_schema}
+      },
+      "runAfter": { "Ask_model": [ "Succeeded" ] }
+    },
+    "Model_target": {
+      "type": "Compose",
+      "inputs": "@if(equals(actions('Model_answer')?['status'], 'Succeeded'), if(equals(body('Model_answer')?['posture'], 'UNDER_ATTACK'), 2, if(equals(body('Model_answer')?['posture'], 'ALERT'), 1, 0)), -1)",
+      "runAfter": {
+        "Threshold_target": [ "Succeeded" ],
+        "Model_answer": [ "Succeeded", "Failed", "Skipped", "TimedOut" ]
+      }
+    },
+    "Target": {
+      "type": "Compose",
+      "inputs": "${target_expression}",
+      "runAfter": { "Model_target": [ "Succeeded" ] }
     },
     "Calm_count": {
       "type": "Compose",
@@ -104,8 +161,15 @@
         "body": [
           {
             "TimeGenerated": "@{outputs('Now')}",
-            "Engine": "thresholds",
+            "Engine": "${engine_expression}",
             "PreviousPosture": "@{outputs('State')['Posture']}",
+            "ThresholdPosture": "@{createArray('NORMAL', 'ALERT', 'UNDER_ATTACK')[outputs('Threshold_target')]}",
+            "ModelPosture": "@{if(less(outputs('Model_target'), 0), '', createArray('NORMAL', 'ALERT', 'UNDER_ATTACK')[max(outputs('Model_target'), 0)])}",
+            "ModelStatus": "@{if(equals(actions('Model_answer')?['status'], 'Succeeded'), 'ok', if(equals(actions('Ask_model')?['status'], 'Succeeded'), 'rejected', 'no answer'))}",
+            "ModelReason": "@{if(less(outputs('Model_target'), 0), '', take(coalesce(body('Model_answer')?['explanation'], ''), 300))}",
+            "ModelMs": "@div(sub(ticks(actions('Ask_model')['endTime']), ticks(actions('Ask_model')['startTime'])), 10000)",
+            "ModelTokensIn": "@if(equals(actions('Ask_model')?['status'], 'Succeeded'), body('Ask_model')?['usage']?['prompt_tokens'], null)",
+            "ModelTokensOut": "@if(equals(actions('Ask_model')?['status'], 'Succeeded'), body('Ask_model')?['usage']?['completion_tokens'], null)",
             "TargetPosture": "@{createArray('NORMAL', 'ALERT', 'UNDER_ATTACK')[outputs('Target')]}",
             "Posture": "@{outputs('New_posture')}",
             "CalmCycles": "@outputs('New_calm_cycles')",
@@ -114,7 +178,13 @@
             "Services": "@outputs('Features')['Services']",
             "LoginAttempts": "@outputs('Features')['LoginAttempts']",
             "LoginSuccesses": "@outputs('Features')['LoginSuccesses']",
-            "Commands": "@outputs('Features')['Commands']"
+            "Commands": "@outputs('Features')['Commands']",
+            "PrevContacts": "@outputs('Features')['PrevContacts']",
+            "PrevSources": "@outputs('Features')['PrevSources']",
+            "PrevServices": "@outputs('Features')['PrevServices']",
+            "PrevLoginAttempts": "@outputs('Features')['PrevLoginAttempts']",
+            "PrevLoginSuccesses": "@outputs('Features')['PrevLoginSuccesses']",
+            "PrevCommands": "@outputs('Features')['PrevCommands']"
           }
         ],
         "authentication": ${log_auth}
