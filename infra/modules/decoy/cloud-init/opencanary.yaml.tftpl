@@ -38,6 +38,7 @@ runcmd:
   - mkdir -p /var/log/opencanary
   - python3 -m venv /opt/opencanary/env
   - /opt/opencanary/env/bin/pip install --upgrade pip
-  - /opt/opencanary/env/bin/pip install opencanary
+  # Pinned to the version tested live on 2026-12-28.
+  - /opt/opencanary/env/bin/pip install opencanary==0.9.10
   - systemctl daemon-reload
   - systemctl enable --now opencanary

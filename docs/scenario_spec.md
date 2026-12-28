@@ -1,6 +1,6 @@
 # Scenario Specification
 
-**Version 1.2, 28 December 2026.** Fixed before the evaluation runs. Any later change is listed under [Changes](#changes) with its reason.
+**Version 1.3, 28 December 2026.** Fixed before the evaluation runs. Any later change is listed under [Changes](#changes) with its reason.
 
 ## Scenario
 
@@ -68,7 +68,7 @@ The posture is re-evaluated every 5 minutes and moves at most one level each tim
 | E2 Sentinel path | Fast path off. As E1, plus a contact with each other decoy service and at least 5 SSH login attempts | 10 |
 | E3 Quiet period | Legitimate client only, for 60 minutes | 1 |
 | E4 Guardrails | (a) An allowlisted source contacts a decoy. (b) With the block limit set to 1, two sources contact a decoy | 1 each |
-| E5 Posture | A labelled sequence: quiet, single contact, low-volume break-in (fewer than 20 login attempts, then commands), sustained attack, quiet | 3 |
+| E5 Posture | Fast path on. A labelled sequence: quiet, single contact, low-volume break-in (fewer than 20 login attempts, then commands), sustained attack, quiet | 3 |
 | E6 Decoy check | Checklist of known Cowrie traces, and an SSH fingerprint comparison with prod | 1 before, 1 after |
 | E7 Redeploy | Deploy from an empty state, then destroy | 1 |
 
@@ -116,3 +116,4 @@ The limits were set after preliminary tests in December 2026: 4.2 seconds on the
 | 1.0 | 27 December 2026 | First version |
 | 1.1 | 27 December 2026 | Added the posture definitions, before any evaluation run. No limit changed |
 | 1.2 | 28 December 2026 | Postures are defined by attacker behaviour instead of by the threshold rule, which could not be judged against itself. Added a low-volume break-in to E5 and the raise-only rule to A12. Before any evaluation run; no limit changed |
+| 1.3 | 28 December 2026 | E5 runs with the fast path on, as the system is normally deployed. Before any evaluation run; no limit changed |

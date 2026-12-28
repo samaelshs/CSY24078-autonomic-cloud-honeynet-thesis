@@ -1,0 +1,11 @@
+#cloud-config
+# Attacker VM: only the SSH library and the role addresses. Azure's cloud-init adds the
+# secondary IP addresses to the network card by itself.
+package_update: true
+packages:
+  - python3-paramiko
+
+write_files:
+  - path: /etc/harness/roles.json
+    permissions: "0644"
+    content: '${roles_json}'
