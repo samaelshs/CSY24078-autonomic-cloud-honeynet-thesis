@@ -344,3 +344,16 @@ variable "posture_block_multipliers" {
     error_message = "posture_block_multipliers must be whole numbers with 1 <= alert <= under_attack."
   }
 }
+
+# --- AI posture (stage 7, D13/D27) -----------------------------------------------------
+
+variable "posture_engine" {
+  description = "What sets the posture. \"ai\": the model's answer, never below the threshold result and with the thresholds as fallback. \"thresholds\": the thresholds alone. Both results are logged either way."
+  type        = string
+  default     = "ai"
+
+  validation {
+    condition     = contains(["ai", "thresholds"], var.posture_engine)
+    error_message = "posture_engine must be \"ai\" or \"thresholds\"."
+  }
+}

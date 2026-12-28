@@ -1,6 +1,6 @@
 # Scenario Specification
 
-**Version 1.1, 27 December 2026.** Fixed before the evaluation runs. Any later change is listed under [Changes](#changes) with its reason.
+**Version 1.2, 28 December 2026.** Fixed before the evaluation runs. Any later change is listed under [Changes](#changes) with its reason.
 
 ## Scenario
 
@@ -43,13 +43,20 @@ A small Azure workload, one public web server (*prod*), sits next to a few decoy
 
 ## Posture definitions
 
-These definitions apply to R9 and R10, and label the E5 runs. They count decoy activity that reached the central log in the last 15 minutes: connections, login attempts and commands.
+A posture describes what the attackers are doing. These definitions label the phases of the E5 runs: each phase gets its label from what the attack script does, before the run, not from the counts it produces.
 
 | Posture | Definition |
 |---|---|
 | `NORMAL` | No decoy activity |
-| `ALERT` | Decoy activity from one source, with fewer than 20 login attempts |
-| `UNDER_ATTACK` | At least 20 login attempts in total, or activity from at least 2 sources |
+| `ALERT` | A probe: connections and at most a few login attempts by hand, with no use of an accepted login |
+| `UNDER_ATTACK` | A deliberate attempt to break in, or a break-in: sustained password guessing (fast or slow), commands after an accepted login, or several sources at the same time |
+
+Two methods estimate the posture from the decoy activity that reached the central log: connections, sources, services, login attempts, accepted logins and commands.
+
+- **Thresholds (R9)** use the last 15 minutes. No activity is `NORMAL`. At least 20 login attempts in total, or activity from at least 2 sources, is `UNDER_ATTACK`. Anything else is `ALERT`.
+- **AI model (R10)** gets the same counts for the last 15 minutes and for the 15 minutes before, with the definitions above. It can raise the threshold result but not lower it, and without activity the posture is always `NORMAL`. If it gives no valid answer, the threshold result is used.
+
+Both results are recorded at every check, so one run compares both methods on the same data.
 
 The posture is re-evaluated every 5 minutes and moves at most one level each time: up at the first check above the current level, down after two consecutive checks below it. A new block lasts longer in a higher posture (by default 60, 120 and 240 minutes). E1 and E2 use 10 minutes in every posture.
 
@@ -61,7 +68,7 @@ The posture is re-evaluated every 5 minutes and moves at most one level each tim
 | E2 Sentinel path | Fast path off. As E1, plus a contact with each other decoy service and at least 5 SSH login attempts | 10 |
 | E3 Quiet period | Legitimate client only, for 60 minutes | 1 |
 | E4 Guardrails | (a) An allowlisted source contacts a decoy. (b) With the block limit set to 1, two sources contact a decoy | 1 each |
-| E5 Posture | A labelled sequence: quiet, single contact, sustained attack, quiet | 3 |
+| E5 Posture | A labelled sequence: quiet, single contact, low-volume break-in (fewer than 20 login attempts, then commands), sustained attack, quiet | 3 |
 | E6 Decoy check | Checklist of known Cowrie traces, and an SSH fingerprint comparison with prod | 1 before, 1 after |
 | E7 Redeploy | Deploy from an empty state, then destroy | 1 |
 
@@ -85,11 +92,11 @@ The posture is re-evaluated every 5 minutes and moves at most one level each tim
 | A9 | No request from the legitimate client is refused because of containment | R8 | E1, E2, E3 |
 | A10 | The quiet period produces no alerts and no blocks | R2, R8 | E3 |
 | A11 | The posture reaches each expected level, moves at most one level per cycle, and returns to `NORMAL` | R9 | E5 |
-| A12 | Only numeric counts reach the model, and every invalid or missing answer falls back to the thresholds | R10 | E5 |
+| A12 | Only numeric counts reach the model, its answer never lowers the threshold result, and every invalid or missing answer falls back to the thresholds | R10 | E5 |
 | A13 | No default trace on the checklist remains, and detection still works | R11 | E6 |
 | A14 | One deployment and one removal complete without manual repair, nothing is left behind, and no password, key or token is stored in the decoys' configuration | R12 | E7 |
 
-**Reported without a pass limit:** median, minimum and maximum time to block for each path; the delay of each stage (ingestion, alert, decision, block); precision and recall of the AI posture beside the threshold posture; and cost per run. Ten repeats are too few for a reliable 95th percentile.
+**Reported without a pass limit:** median, minimum and maximum time to block for each path; the delay of each stage (ingestion, alert, decision, block); precision and recall of the threshold result, the AI model's own answer and the combined result; and cost per run. Ten repeats are too few for a reliable 95th percentile.
 
 ## Basis for the limits
 
@@ -108,3 +115,4 @@ The limits were set after preliminary tests in December 2026: 4.2 seconds on the
 |---|---|---|
 | 1.0 | 27 December 2026 | First version |
 | 1.1 | 27 December 2026 | Added the posture definitions, before any evaluation run. No limit changed |
+| 1.2 | 28 December 2026 | Postures are defined by attacker behaviour instead of by the threshold rule, which could not be judged against itself. Added a low-volume break-in to E5 and the raise-only rule to A12. Before any evaluation run; no limit changed |

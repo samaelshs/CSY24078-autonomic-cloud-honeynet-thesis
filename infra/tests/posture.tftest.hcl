@@ -1,4 +1,4 @@
-# Offline tests for the posture baseline (stage 6). All providers are mocked. The step-up and
+# Offline tests for the posture: thresholds (stage 6) and AI model (stage 7). All providers are mocked. The step-up and
 # step-down logic itself is tested in playbooks/test_posture.py.
 
 mock_provider "azurerm" {}
@@ -30,6 +30,20 @@ override_resource {
     id           = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-honeynet-dev/providers/Microsoft.ManagedIdentity/userAssignedIdentities/id-posture-dev"
     principal_id = "44444444-4444-4444-4444-444444444444"
   }
+}
+
+override_resource {
+  target          = azurerm_cognitive_account.ai
+  override_during = plan
+  values = {
+    id = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/rg-honeynet-dev/providers/Microsoft.CognitiveServices/accounts/ai-honeynet-dev"
+  }
+}
+
+override_resource {
+  target          = time_static.deployment
+  override_during = plan
+  values          = { unix = 1798448797, rfc3339 = "2026-12-28T09:46:37Z" }
 }
 
 override_resource {
@@ -239,4 +253,92 @@ run "rejects_window_too_short_to_reach_under_attack" {
   }
 
   expect_failures = [azurerm_resource_group_template_deployment.posture]
+}
+
+run "model_receives_only_counts" {
+  command = plan
+
+  assert {
+    condition = alltrue([for part in ["current", "previous"] : alltrue([for v in values(jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Model_input.inputs[part]) :
+    can(regex("^@outputs\\('Features'\\)\\['(Prev)?(Contacts|Sources|Services|LoginAttempts|LoginSuccesses|Commands)'\\]$", v))])])
+    error_message = "Every value sent to the model must be one of the query's counts."
+  }
+
+  assert {
+    condition = (
+      length(local.model_request.messages) == 2 &&
+      !strcontains(local.model_request.messages[0].content, "@") &&
+      local.model_request.messages[1].content == "@{string(outputs('Model_input'))}"
+    )
+    error_message = "The model must get the fixed prompt and the counts, nothing else."
+  }
+}
+
+run "model_answer_is_checked_twice" {
+  command = plan
+
+  assert {
+    condition = (
+      local.model_request.response_format.json_schema.strict &&
+      jsonencode(jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Model_answer.inputs.schema) == jsonencode(local.model_request.response_format.json_schema.schema)
+    )
+    error_message = "The API and the playbook must both enforce the same answer schema."
+  }
+
+  assert {
+    condition     = toset(local.answer_schema.properties.posture.enum) == toset(["NORMAL", "ALERT", "UNDER_ATTACK"]) && !local.answer_schema.additionalProperties
+    error_message = "The model may only answer with one of the three postures."
+  }
+
+  assert {
+    condition     = keys(local.answer_schema.properties)[0] == "explanation"
+    error_message = "The model must explain before it decides: keys are sent in alphabetical order."
+  }
+
+  assert {
+    condition     = jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Ask_model.inputs.retryPolicy.type == "none" && jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Ask_model.limit.timeout == "PT30S"
+    error_message = "A slow model must not hold up the check: no retries, 30 seconds at most."
+  }
+}
+
+run "model_access_uses_no_keys_and_the_posture_identity_only" {
+  command = plan
+
+  assert {
+    condition     = !azurerm_cognitive_account.ai.local_auth_enabled
+    error_message = "API keys must stay disabled."
+  }
+
+  assert {
+    condition     = azurerm_role_assignment.posture_model.principal_id == azurerm_user_assigned_identity.posture.principal_id && azurerm_role_assignment.posture_model.scope == azurerm_cognitive_account.ai.id && azurerm_role_assignment.posture_model.role_definition_name == "Cognitive Services OpenAI User"
+    error_message = "Only the posture identity may call the model, with an inference-only role."
+  }
+}
+
+run "thresholds_engine_ignores_the_model_but_still_logs_it" {
+  command = plan
+
+  variables {
+    posture_engine = "thresholds"
+  }
+
+  assert {
+    condition     = jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Target.inputs == "@outputs('Threshold_target')" && jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Log_decision.inputs.body[0].Engine == "thresholds"
+    error_message = "With posture_engine = thresholds the model must have no effect."
+  }
+
+  assert {
+    condition     = strcontains(jsondecode(azurerm_resource_group_template_deployment.posture.parameters_content).postureDefinition.value.actions.Log_decision.inputs.body[0].ModelPosture, "Model_target")
+    error_message = "The model's answer must still be logged for comparison."
+  }
+}
+
+run "rejects_unknown_posture_engine" {
+  command = plan
+
+  variables {
+    posture_engine = "off"
+  }
+
+  expect_failures = [var.posture_engine]
 }

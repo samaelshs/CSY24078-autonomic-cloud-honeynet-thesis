@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "explanation": { "type": "string" },
+    "posture": { "type": "string", "enum": ["NORMAL", "ALERT", "UNDER_ATTACK"] }
+  },
+  "required": ["explanation", "posture"],
+  "additionalProperties": false
+}
