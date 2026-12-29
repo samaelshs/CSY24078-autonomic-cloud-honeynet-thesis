@@ -1,0 +1,5 @@
+// Posture level per check: 0 = NORMAL, 1 = ALERT, 2 = UNDER_ATTACK.
+let level = (posture: string) { case(posture == "UNDER_ATTACK", 2, posture == "ALERT", 1, 0) };
+Posture_CL
+| project TimeGenerated, ["Thresholds alone"] = level(ThresholdPosture), ["Posture in effect"] = level(Posture)
+| order by TimeGenerated asc

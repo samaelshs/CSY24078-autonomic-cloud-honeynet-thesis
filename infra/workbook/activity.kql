@@ -1,0 +1,11 @@
+// What reached the decoys, by type.
+union isfuzzy=true
+    (Cowrie_CL
+        | extend Activity = case(eventid == "cowrie.session.connect", "Contacts",
+                                 eventid startswith "cowrie.login.", "Login attempts",
+                                 eventid startswith "cowrie.command.input", "Commands", "")
+        | where isnotempty(Activity)
+        | project TimeGenerated, Activity),
+    (OpenCanary_CL | where logtype >= 2000 | project TimeGenerated, Activity = "Contacts")
+| summarize Events = count() by bin(TimeGenerated, {TimeRange:grain}), Activity
+| order by TimeGenerated asc
