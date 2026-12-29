@@ -1,28 +1,35 @@
-# Autonomic Cloud Deception: Developing an AI-Driven Honeynet for Proactive Threat Mitigation on Microsoft Azure
+# Documentation
 
-## Thesis Overview
+**Autonomic Cloud Deception: Developing an AI-Driven Honeynet for Proactive Threat Mitigation on Microsoft Azure**
+B.Sc. Computer Science thesis
 
-- **Academic Level:** B.Sc. Computer Science Thesis
-- **Target Launch:** October 2026
-- **Primary Objective:** Design, deploy, and evaluate an autonomic, self-defending cloud deception platform on Microsoft Azure that dynamically detects, analyzes, and mitigates active cyber threats using a closed-loop control system.
+## Start here
 
-## Architectural Summary
+| Document | What it covers |
+|---|---|
+| [README](../README.md) | How the system works, evaluation results, and the runbook to deploy, test and destroy it |
+| [Scenario specification](scenario_spec.md) | Scenario, requirements, evaluation runs and acceptance criteria |
+| [Status](../STATUS.md) | State of each component, next steps and known limitations |
+| [Changelog](../CHANGELOG.md) | What changed in each version |
 
-This project bridges cloud infrastructure-as-code, autonomous control loops, and cloud perimeter defense:
+## Thesis chapters
 
-- **Autonomic Engine:** Implements the classic **MAPE-K** (Monitor, Analyze, Plan, Execute over Shared Knowledge) control loop to achieve automated threat detection and dynamic perimeter mutation.
+| Chapter | State |
+|---|---|
+| [1. Introduction](01_introduction.md) | To be written |
+| [2. Related work](02_related_work.md) | To be written |
+| [3. System design](03_system_design.md) | Draft of November 2026. It is older than the built system and will be revised; the README describes the current design |
+| [4. Implementation](04_implementation.md) | To be written |
+| [5. Evaluation](05_evaluation.md) | To be written |
+| [6. Conclusion](06_conclusion.md) | To be written |
 
-- **Infrastructure-as-Code (IaC):** Declarative orchestration of Azure virtual networks, subnets, route tables, and decoy VMs using Terraform.
+## The system in brief
 
-- **Telemetry & Analytics:** Ingestion of Layer 3/4 NSG flow logs, VM syslog, and honeypot interaction records into an Azure Log Analytics Workspace, processed via Kusto Query Language (KQL).
+- **Goal:** detect attackers with decoys and block them, on the decoys and on the real server, without human action.
+- **Control loop:** MAPE-K (Monitor, Analyze, Plan, Execute over shared Knowledge), built from Log Analytics, Microsoft Sentinel, Logic Apps and network security groups.
+- **Two paths to a block:** a fast path from a sensor on the SSH decoy, and a path through Sentinel that covers every decoy.
+- **AI:** a hosted language model judges the overall threat posture, under guardrails. It never decides whom to block.
+- **Identity:** managed identities with narrow roles; no secrets on the decoys.
+- **Infrastructure as code:** everything is deployed and removed with Terraform.
 
-- **Automated Mitigation:** Headless Python daemons leveraging the Azure SDK (`azure-mgmt-network`) to execute real-time containment actions (NSG quarantine injection, route blackholing) without human intervention.
-
-- **Zero Trust Governance:** Full platform-level identity decoupling using secretless Managed Identities and fine-grained Azure Role-Based Access Control (RBAC).
-
-## Repository Organization
-
-- `docs/`: Architectural specifications, formal related work, implementation ledgers, and evaluation methodology.
-- `infra/`: Terraform modules and environment definitions for cloud infrastructure provisioning.
-- `daemon/`: Python runtimes executing the MAPE-K Analyze, Plan, and Execute stages via Azure SDKs.
-- `telemetry/`: Scheduled KQL queries, data collection rules (DCRs), and sample attacker telemetry logs.
+The code is in `infra/` (honeynet) and `attacker/` (attack harness). The [README](../README.md#repository-layout) explains the layout.
