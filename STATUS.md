@@ -33,7 +33,7 @@ Nothing is deployed at the moment. The results are summarised in the [README](RE
 
 1. [x] Run the evaluation and check it against the acceptance criteria.
 2. [x] Update the README with a runbook and the results.
-3. [ ] Tag `v1.0.0`.
+3. [x] Tag `v1.0.0`.
 4. [ ] Prepare the software demo: backup video, slides, rehearsal.
 5. [ ] Write the remaining thesis chapters.
 
