@@ -1,0 +1,17 @@
+// Every block in the time range. A late alert can renew a block; the earlier entry is then "Renewed".
+let items = Watchlist
+    | where WatchlistAlias == 'honeynet-quarantine' and _DTItemType == 'watchlist-item'
+    | extend Item = todynamic(WatchlistItem)
+    | project TimeGenerated, WatchlistItemId, _DTItemStatus, IP = tostring(Item.IP), Origin = tostring(Item.Source),
+              PostureThen = tostring(Item.Posture), BlockedAt = todatetime(Item.BlockedAt), ExpiresAt = todatetime(Item.ExpiresAt);
+let newest = items
+    | summarize arg_max(TimeGenerated, _DTItemStatus, BlockedAt) by WatchlistItemId
+    | project WatchlistItemId, LastStatus = _DTItemStatus, LastBlockedAt = BlockedAt;
+items
+| distinct WatchlistItemId, IP, Origin, PostureThen, BlockedAt, ExpiresAt
+| join kind=inner newest on WatchlistItemId
+| extend State = case(BlockedAt < LastBlockedAt, "Renewed", LastStatus == "Delete", "Ended",
+                      ExpiresAt < now(), "Ending", "Active")
+| order by BlockedAt desc
+| project State, IP, Path = Origin, ["Blocked at"] = bin(BlockedAt, 1s), ["Expires at"] = bin(ExpiresAt, 1s),
+          Minutes = datetime_diff('minute', ExpiresAt, BlockedAt), ["Posture then"] = PostureThen

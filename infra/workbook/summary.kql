@@ -1,0 +1,16 @@
+// Headline numbers for the selected time range.
+let blocks = Watchlist
+    | where WatchlistAlias == 'honeynet-quarantine' and _DTItemType == 'watchlist-item'
+    | extend Item = todynamic(WatchlistItem)
+    | summarize arg_max(TimeGenerated, _DTItemStatus, Item) by WatchlistItemId;
+let contacts = union isfuzzy=true
+    (Cowrie_CL | where eventid == "cowrie.session.connect" | project IP = src_ip),
+    (OpenCanary_CL | where logtype >= 2000 | project IP = src_host);
+union
+    (Posture_CL | summarize arg_max(TimeGenerated, Posture) | project Order = 1, Name = "Posture now", Value = coalesce(Posture, "no data")),
+    (blocks | where _DTItemStatus != "Delete" | summarize Value = tostring(count()) | extend Order = 2, Name = "Blocked now"),
+    (contacts | summarize Value = tostring(count()) | extend Order = 3, Name = "Decoy contacts"),
+    (contacts | summarize Value = tostring(dcount(IP)) | extend Order = 4, Name = "Sources seen"),
+    (SecurityIncident | summarize Value = tostring(dcount(IncidentNumber)) | extend Order = 5, Name = "Incidents")
+| project Order, Name, Value
+| order by Order asc

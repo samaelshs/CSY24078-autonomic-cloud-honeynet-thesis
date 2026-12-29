@@ -1,0 +1,5 @@
+// Commands typed into the fake shell.
+Cowrie_CL
+| where eventid startswith "cowrie.command.input"
+| order by TimeGenerated desc
+| project Time = bin(TimeGenerated, 1s), IP = src_ip, Decoy = Computer, Command = input

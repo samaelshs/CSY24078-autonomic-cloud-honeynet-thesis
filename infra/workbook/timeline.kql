@@ -1,0 +1,18 @@
+// The attack story in one list: contacts, alerts, blocks and posture changes, newest first.
+let quarantine = Watchlist
+    | where WatchlistAlias == 'honeynet-quarantine' and _DTItemType == 'watchlist-item'
+    | extend Item = todynamic(WatchlistItem)
+    | distinct IP = tostring(Item.IP), Origin = tostring(Item.Source), BlockedAt = todatetime(Item.BlockedAt), ExpiresAt = todatetime(Item.ExpiresAt);
+union isfuzzy=true
+    (Cowrie_CL | where eventid == "cowrie.session.connect"
+        | project Time = TimeGenerated, Event = "Contact", IP = src_ip, Detail = strcat("SSH on ", Computer)),
+    (OpenCanary_CL | where logtype >= 2000
+        | project Time = TimeGenerated, Event = "Contact", IP = src_host, Detail = strcat("port ", dst_port, " on ", Computer)),
+    (SecurityAlert | where AlertName startswith "Honeynet"
+        | summarize arg_min(TimeGenerated, AlertName, Entities) by SystemAlertId
+        | project Time = TimeGenerated, Event = "Alert", IP = extract('"Address":"([^"]+)"', 1, Entities), Detail = AlertName),
+    (quarantine | project Time = BlockedAt, Event = "Block", IP, Detail = strcat("by ", Origin, ", until ", format_datetime(ExpiresAt, 'HH:mm:ss'), " UTC")),
+    (Posture_CL | where Posture != PreviousPosture
+        | project Time = TimeGenerated, Event = "Posture", IP = "", Detail = strcat(PreviousPosture, " to ", Posture))
+| order by Time desc
+| extend Time = bin(Time, 1s)
